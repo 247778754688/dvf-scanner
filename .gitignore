@@ -1,0 +1,18 @@
+# Результаты сканирования
+open_ips.txt
+open_ips_ports.txt
+scan_log.txt
+
+# Локальные настройки окна интерфейса
+scanner_ui.json
+
+# Сборка PyInstaller
+build/
+dist/
+*.spec
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
