@@ -1,26 +1,26 @@
-# Сканер открытых IP-адресов
+# Open IP Address Scanner
 
-Быстрый асинхронный сканер: получает список IP-диапазонов, проверяет адреса по TCP-портам и сохраняет только те IP, где реально ответил сервис.
+A fast asynchronous scanner: it takes a list of IP ranges, checks the addresses over TCP ports and saves only those IPs where a service actually responded.
 
-Запуск без параметров открывает окно с прогрессом по IP, счётчиками открытых/закрытых адресов и выбором формата результата (только `IP` или `IP:порт`).
+Running without arguments opens a GUI window with progress by IP, counters for open/closed addresses and a choice of output format (`IP` only or `IP:port`).
 
-## Файлы в папке
+## Files in the folder
 
-| Файл | Назначение |
+| File | Purpose |
 |---|---|
-| `ips_scanner.exe` | Готовая программа для Windows (Python не нужен) |
-| `ips_scanner.py` | Исходный код сканера (только стандартная библиотека Python 3.11+) |
-| `ips_gui.py` | Исходный код окна интерфейса (tkinter) |
-| `ip_ranges.txt` | **Ваш список IP-диапазонов** — редактируется перед запуском |
-| `open_ips.txt` | **Результат:** открытые IP (или `IP:порт`, если выбран такой формат). Очищается при каждом запуске |
-| `open_ips_ports.txt` | Открытые пары `IP:порт` (в режиме «оба файла»). Очищается при каждом запуске |
-| `scanner_ui.json` | Создаётся автоматически: окно запоминает последние настройки |
-| `README.md` | Эта инструкция |
-| `.gitignore` | Служебные файлы для Git (результаты, настройки окна, сборка) |
+| `ips_scanner.exe` | Ready-to-run Windows program (Python not required) |
+| `ips_scanner.py` | Scanner source code (Python 3.11+ standard library only) |
+| `ips_gui.py` | GUI source code (tkinter) |
+| `ip_ranges.txt` | **Your list of IP ranges** — edit it before running |
+| `open_ips.txt` | **Result:** open IPs (or `IP:port` if that format is selected). Cleared on every run |
+| `open_ips_ports.txt` | Open `IP:port` pairs (in "both files" mode). Cleared on every run |
+| `scanner_ui.json` | Created automatically: the window remembers the latest settings |
+| `README.md` | This guide |
+| `.gitignore` | Service files for Git (results, window settings, build output) |
 
-## Быстрый старт
+## Quick start
 
-1. Откройте `ip_ranges.txt` (Блокнотом) и впишите свои диапазоны, например:
+1. Open `ip_ranges.txt` (with Notepad) and enter your ranges, for example:
 
    ```
    192.168.1.0/24
@@ -28,84 +28,84 @@
    203.0.113.10, 203.0.113.20-30
    ```
 
-   Это можно сделать и прямо из окна программы: кнопка «Редактировать».
-2. Запустите `ips_scanner.exe` двойным щелчком — откроется окно с настройками, прогрессом и списком найденных IP.
-3. Выберите формат результата (`IP` или `IP:порт`) и нажмите «Начать сканирование». По окончании появится итог, а файлы результата будут лежать рядом с exe.
+   You can also do this directly from the program window with the "Edit" button.
+2. Run `ips_scanner.exe` by double-clicking it — a window with settings, progress and the list of found IPs will open.
+3. Choose the result format (`IP` or `IP:port`) and click "Start scan". When finished, a summary appears and the result files are next to the exe.
 
-Запуск exe с параметрами командной строки (например, `ips_scanner.exe --preset web`) работает как раньше — в консольном режиме, без окна.
+Running the exe with command-line arguments (for example, `ips_scanner.exe --preset web`) works as before — in console mode, without a window.
 
-Файлы результатов очищаются в начале **каждого** сканирования и заполняются заново. Найденное дописывается сразу по мере проверки, поэтому при остановке кнопкой «Остановить», Ctrl+C или аварийном завершении уже найденные IP остаются в файлах.
+Result files are cleared at the start of **every** scan and filled again from scratch. Found entries are appended immediately as they are checked, so if you press "Stop", Ctrl+C or the process crashes, already found IPs remain in the files.
 
-## Окно интерфейса
+## GUI window
 
-- **Файл с IP-диапазонами** — путь к txt-файлу (по умолчанию `ip_ranges.txt` рядом с exe). Кнопки «Обзор...» и «Редактировать» (открывает файл в Блокноте).
-- **Порты** — набор `common`, `web`, `db`, `remote`, `all` или «свой список портов» (например, `22,80,443,8000-8010`).
-- **Подтверждение** — «Надёжно: подтверждать ответ сервиса» (по умолчанию) или «Быстро: только TCP-рукопожатие».
-- **Формат результата**:
-  - `IP (open_ips.txt)` — в `open_ips.txt` пишутся только адреса, по одному на строку; `open_ips_ports.txt` остаётся пустым;
-  - `IP:порт (open_ips_ports.txt)` — в `open_ips_ports.txt` пишутся строки вида `1.1.1.1:443` (IPv6 — `[2001:db8::1]:443`), `open_ips.txt` остаётся пустым;
-  - `Оба файла` — `open_ips.txt` с адресами и `open_ips_ports.txt` с парами `IP:порт`.
-- **Таймаут TCP**, **таймаут проверки**, **потоков** — те же параметры, что `-t`, `--verify-timeout`, `-c` в консоли.
-- **Проверять все порты у каждого IP** — отключает ранний выход (аналог `--all-ports`): сканируются все порты у всех адресов, а не до первого открытого.
+- **IP range file** — path to the txt file (default: `ip_ranges.txt` next to the exe). Buttons "Browse..." and "Edit" (opens the file in Notepad).
+- **Ports** — preset `common`, `web`, `db`, `remote`, `all` or "custom port list" (for example, `22,80,443,8000-8010`).
+- **Verification** — "Reliable: verify service response" (default) or "Fast: TCP handshake only".
+- **Output format**:
+  - `IP (open_ips.txt)` — only addresses are written to `open_ips.txt`, one per line; `open_ips_ports.txt` stays empty;
+  - `IP:port (open_ips_ports.txt)` — `open_ips_ports.txt` receives lines like `1.1.1.1:443` (IPv6 — `[2001:db8::1]:443`), `open_ips.txt` stays empty;
+  - `Both files` — `open_ips.txt` with addresses and `open_ips_ports.txt` with `IP:port` pairs.
+- **TCP timeout, s**, **Verification timeout, s**, **Threads** — the same parameters as `-t`, `--verify-timeout`, `-c` in the console.
+- **Probe all ports on every IP (slower)** — disables early exit (analog of `--all-ports`): all ports are checked on all addresses instead of stopping at the first open one.
 
-Во время сканирования окно показывает:
+During a scan the window shows:
 
-- **большую строку и полосу прогресса** — сколько IP уже обработано из общего числа адресов в диапазонах (проценты считаются по IP);
-- **Всего IP в диапазонах** — число уникальных адресов после объединения диапазонов;
-- **Обработано IP** — у скольких адресов проверены все нужные порты (открытый IP учитывается, когда подтверждён хотя бы один порт, а остальные его порты пропущены);
-- **Открыто IP** — адреса, где подтверждён хотя бы один порт;
-- **Закрыто IP** — обработанные адреса, где ни один проверенный порт не подтвердился;
-- **Проверок портов** — сколько проверок портов выполнено из общего числа (IP × портов);
-- **Открытых пар IP:порт** — сколько пар `IP:порт` подтверждено;
-- **Закрыто портов (RST)** — порты, ответившие отказом соединения;
-- **Таймаутов** — порты, не ответившие за отведённое время;
-- **Не подтверждено** — TCP-соединение установилось, но сервис не ответил (возможен прокси/межсетевой экран);
-- **Ошибок**, **Пропущено портов** (пропущены из-за раннего выхода после открытия IP);
-- **Скорость**, **Прошло**, **Осталось** (оценка по текущей скорости обработки IP).
+- **a large progress line and progress bar** — how many IPs have already been processed out of the total number of addresses in the ranges (percentage is calculated by IP);
+- **Total IPs in ranges** — the number of unique addresses after merging the ranges;
+- **Processed IPs** — how many addresses have had all required ports checked (an open IP is counted once at least one port is confirmed and its remaining ports are skipped);
+- **Open IPs** — addresses where at least one port is confirmed;
+- **Closed IPs** — processed addresses where no checked port was confirmed;
+- **Port probes** — how many port probes have been performed out of the total (IPs × ports);
+- **Open IP:port pairs** — how many `IP:port` pairs are confirmed;
+- **Ports closed (RST)** — ports that responded with connection refused;
+- **Timeouts** — ports that did not respond within the allotted time;
+- **Unverified** — TCP connection was established, but the service did not respond (a proxy/firewall may be present);
+- **Errors**, **Skipped ports** (skipped because of early exit after an IP was confirmed open);
+- **Speed**, **Elapsed**, **Remaining** (estimated from the current IP processing rate).
 
-Справа внизу — таблица «Открытые IP» (адрес и его подтверждённые порты, обновляется на лету) и журнал сообщений. Кнопка «Остановить» прерывает скан с сохранением найденного; повторное сканирование снова очищает файлы результатов. Настройки сохраняются в `scanner_ui.json` рядом с exe и подставляются при следующем запуске.
+At the bottom right there is an "Open IPs" table (address and its confirmed ports, updated live) and a message log. The "Stop" button interrupts the scan while keeping what has been found; starting a new scan clears the result files again. Settings are saved to `scanner_ui.json` next to the exe and restored on the next launch.
 
-## Форматы `ip_ranges.txt`
+## `ip_ranges.txt` formats
 
-| Запись | Значение |
+| Entry | Meaning |
 |---|---|
-| `8.8.8.8` | один адрес |
-| `192.168.1.0/24` | вся подсеть (CIDR; можно и `192.168.1.5/24` — приведётся к границам подсети) |
-| `10.0.0.10-10.0.0.50` | диапазон от адреса до адреса (IPv4 и IPv6) |
-| `192.168.1.10-50` | диапазон по последнему октету: `192.168.1.10` … `192.168.1.50` |
-| `10.0.0.1, 10.0.0.5-10` | несколько диапазонов в строке через запятую или пробел |
-| `# текст` | комментарий до конца строки |
+| `8.8.8.8` | single address |
+| `192.168.1.0/24` | whole subnet (CIDR; `192.168.1.5/24` also works — it is normalized to the subnet boundaries) |
+| `10.0.0.10-10.0.0.50` | range from address to address (IPv4 and IPv6) |
+| `192.168.1.10-50` | range by the last octet: `192.168.1.10` … `192.168.1.50` |
+| `10.0.0.1, 10.0.0.5-10` | several ranges on one line, separated by commas or spaces |
+| `# text` | comment to the end of the line |
 
-Пересекающиеся диапазоны и дубли автоматически объединяются. Некорректные элементы пропускаются с предупреждением, остальные проверяются.
+Overlapping ranges and duplicates are merged automatically. Invalid entries are skipped with a warning; the rest are checked.
 
-## Что считается «открытым IP»
+## What counts as an "open IP"
 
-IP попадает в результат, если **хотя бы на одном** проверяемом порту подтверждён работающий сервис. По умолчанию (`--verify auto`) одного TCP-рукопожатия недостаточно — сканер убеждается, что сервис действительно ответил:
+An IP is included in the result if a working service is confirmed on **at least one** checked port. By default (`--verify auto`), a TCP handshake alone is not enough — the scanner makes sure that a service actually responded:
 
-- **HTTP/HTTPS-порты** (80, 81, 3000, 5000, 2375, 5985, 8008, 8080, 8081, 8088, 8888, 9000, 9090, 9200) — отправляется `HEAD`-запрос, нужен любой HTTP-ответ;
-- **порты камер и видеонаблюдения** (8000, 37777, 6000, 9008, 1935) — проверяются несколькими пробами: сначала ожидание баннера (например, Hikvision SDK на 8000 сам присылает приветствие), затем основная проба и запасные новым соединением, пока не выйдет время подтверждения:
-  - 8000 — HTTP `HEAD`, запасная RTSP `OPTIONS`;
-  - 37777 — запрос realm/random Dahua DVRIP, запасная HTTP `HEAD`;
-  - 6000 — запрос соединения X11, запасная HTTP `HEAD`;
-  - 9008 — HTTP `HEAD`, запасная RTSP `OPTIONS`;
-  - 1935 — рукопожатие RTMP (C0+C1), запасная HTTP `HEAD`;
-- **TLS-порты** (443, 465, 636, 853, 990, 993, 995, 5061, 5986, 8443, 8883, 9443) — выполняется настоящее TLS-рукопожатие; если порт говорит по HTTP, а не TLS, будет запасная HTTP-проверка;
-- **сервисы с баннером** (21 FTP, 22 SSH, 23 Telnet, 25/587 SMTP, 110 POP3, 143 IMAP, 3306 MySQL, 5900 VNC) — сервер должен прислать приветствие;
-- **специальные пробы**: 53 DNS, 1080 SOCKS5, 1433 MSSQL, 3389 RDP, 445 SMB2, 5432 PostgreSQL, 6379 Redis, 11211 Memcached, 27017 MongoDB;
-- **остальные порты** — ожидание баннера 0.5 с, затем HTTP `HEAD`-запрос.
+- **HTTP/HTTPS ports** (80, 81, 3000, 5000, 2375, 5985, 8008, 8080, 8081, 8088, 8888, 9000, 9090, 9200) — a `HEAD` request is sent and any HTTP response is accepted;
+- **CCTV/video ports** (8000, 37777, 6000, 9008, 1935) — checked with several probes: first waiting for a banner (for example, Hikvision SDK on 8000 sends a greeting itself), then the main probe and fallback probes on a new connection while the verification timeout allows:
+  - 8000 — HTTP `HEAD`, fallback RTSP `OPTIONS`;
+  - 37777 — Dahua DVRIP realm/random request, fallback HTTP `HEAD`;
+  - 6000 — X11 connection setup request, fallback HTTP `HEAD`;
+  - 9008 — HTTP `HEAD`, fallback RTSP `OPTIONS`;
+  - 1935 — RTMP handshake (C0+C1), fallback HTTP `HEAD`;
+- **TLS ports** (443, 465, 636, 853, 990, 993, 995, 5061, 5986, 8443, 8883, 9443) — a real TLS handshake is performed; if the port speaks HTTP instead of TLS, a fallback HTTP check is made;
+- **banner services** (21 FTP, 22 SSH, 23 Telnet, 25/587 SMTP, 110 POP3, 143 IMAP, 3306 MySQL, 5900 VNC) — the server must send a greeting;
+- **special probes**: 53 DNS, 1080 SOCKS5, 1433 MSSQL, 3389 RDP, 445 SMB2, 5432 PostgreSQL, 6379 Redis, 11211 Memcached, 27017 MongoDB;
+- **other ports** — wait for a banner for 0.5 s, then send an HTTP `HEAD` request.
 
-Зачем это нужно: многие межсетевые экраны, NAT и прокси «подделывают» TCP-рукопожатие для недоступных адресов. Без подтверждения такие адреса попадали бы в результат как открытые. Подтверждение ответом сервиса отсекает их. В итоговой строке `не подтверждено` — это как раз случаи «TCP соединился, но сервис не ответил».
+Why this matters: many firewalls, NATs and proxies "fake" TCP handshakes for unreachable addresses. Without verification such addresses would show up as open. Service-response verification filters them out. In the final summary, `unverified` means exactly those cases where "TCP connected, but the service did not respond".
 
-Особенности:
+Notes:
 
-- для TLS проверка идёт без проверки сертификата и без SNI (сканируется IP, а не домен);
-- для нестандартных портов с неизвестным протоколом (не HTTP, не TLS и без баннера) подтверждение может не сработать — тогда используйте `--verify connect` (только TCP-рукопожатие, быстрее, но возможны ложные срабатывания за прокси/экраном);
-- порт 53 не входит в набор `common`: DNS-прокси многих сетей отвечает на запросы к любому IP:53. При необходимости проверяйте его явно (`-p 53`) и учитывайте эту особенность;
-- проверяется только TCP, UDP-порты не сканируются.
+- TLS verification does not check the certificate and sends no SNI (an IP is scanned, not a domain name);
+- for non-standard ports with an unknown protocol (not HTTP, not TLS and without a banner) verification may fail — use `--verify connect` in that case (TCP handshake only, faster, but false positives behind a proxy/firewall are possible);
+- port 53 is not included in the `common` preset: DNS proxies in many networks answer requests to any IP:53. If you need it, check it explicitly (`-p 53`) and keep this in mind;
+- TCP is checked only; UDP ports are not scanned.
 
-## Порты
+## Ports
 
-По умолчанию используется набор `common` — 35 распространённых портов, включая типовые порты камер/DVR/NVR и потокового видео (8000, 37777, 6000, 9008, 1935):
+By default the `common` preset is used — 35 widespread ports, including typical camera/DVR/NVR and streaming ports (8000, 37777, 6000, 9008, 1935):
 
 ```
 80, 443, 22, 445, 3389, 8080, 8443, 21, 25, 110, 143, 993, 995,
@@ -113,23 +113,23 @@ IP попадает в результат, если **хотя бы на одн�
 5986, 8000, 37777, 1935, 6000, 9008, 8888, 9000, 9200, 11211
 ```
 
-Порты в наборе упорядочены по вероятности открытия: после первого подтверждённого порта сканер помечает IP открытым и пропускает остальные его порты (так быстрее). Если нужны все открытые порты каждого IP, добавьте `--all-ports`.
+The ports in the preset are ordered by likelihood of being open: after the first confirmed port the scanner marks the IP as open and skips its remaining ports (faster). If you need all open ports of every IP, add `--all-ports`.
 
-Другие наборы (`--preset`):
+Other presets (`--preset`):
 
-| Набор | Порты |
+| Preset | Ports |
 |---|---|
-| `common` | 35 портов выше (по умолчанию) |
+| `common` | the 35 ports above (default) |
 | `web` | 80, 443, 8080, 8443, 8000, 8008, 8081, 8888 |
 | `db` | 1433, 1521, 3306, 5432, 6379, 9200, 11211, 27017 |
 | `remote` | 22, 23, 3389, 5900, 5985, 5986 |
-| `all` | все 1–65535 (очень долго; используйте с `--all-ports` осознанно) |
+| `all` | all 1–65535 (very slow; use with `--all-ports` consciously) |
 
-Свой список: `-p 22,80,443,8000-8010`.
+Custom list: `-p 22,80,443,8000-8010`.
 
-## Параметры запуска
+## Command-line options
 
-Запуск из `cmd`/PowerShell:
+Run from `cmd`/PowerShell:
 
 ```powershell
 .\ips_scanner.exe --preset web
@@ -147,36 +147,36 @@ IP попадает в результат, если **хотя бы на одн�
 .\ips_scanner.exe --format ip-port -o open_ips_ports.txt
 ```
 
-| Параметр | По умолчанию | Описание |
+| Option | Default | Description |
 |---|---|---|
-| `-i, --input ФАЙЛ` | `ip_ranges.txt` рядом с exe | файл с диапазонами |
-| `-o, --output ФАЙЛ` | `open_ips.txt` | файл результата: IP или `IP:порт` при `--format ip-port` |
-| `--details ФАЙЛ` | `open_ips_ports.txt` | файл пар `IP:порт` (при `--format both`) |
-| `--format both\|ip\|ip-port` | `both` | `both` — IP в `-o` и `IP:порт` в `--details`; `ip` — только IP в `-o`; `ip-port` — строки `IP:порт` в `-o` |
-| `--gui` | — | открыть окно интерфейса (то же, что запуск без параметров) |
-| `--preset НАБОР` | `common` | `common`, `web`, `db`, `remote`, `all` |
-| `-p, --ports СПИСОК` | — | свой список портов: `22,80,443,8000-8010` (несовместим с `--preset`) |
-| `-t, --timeout СЕК` | `1.2` | таймаут TCP-подключения |
-| `--verify-timeout СЕК` | `1.5` | сколько ждать подтверждения от сервиса |
-| `-c, --concurrency N` | `800` | число одновременных подключений (1–5000) |
-| `-r, --retries N` | `1` | повторы при таймауте TCP-подключения (0–10) |
-| `--verify auto\|connect` | `auto` | подтверждать ответом сервиса или доверять только TCP |
-| `--all-ports` | выкл. | не останавливаться на первом открытом порте: проверять все порты у каждого IP (медленнее) |
-| `--no-details` | выкл. | не создавать и не трогать файл с портами |
-| `--pause` / `--no-pause` | авто | ждать/не ждать Enter в конце (двойной щелчок — ждёт, запуск из терминала — нет) |
+| `-i, --input FILE` | `ip_ranges.txt` next to the exe | file with ranges |
+| `-o, --output FILE` | `open_ips.txt` | result file: IPs, or `IP:port` with `--format ip-port` |
+| `--details FILE` | `open_ips_ports.txt` | `IP:port` pairs file (with `--format both`) |
+| `--format both\|ip\|ip-port` | `both` | `both` — IPs in `-o` and `IP:port` in `--details`; `ip` — only IPs in `-o`; `ip-port` — `IP:port` lines in `-o` |
+| `--gui` | — | open the GUI window (same as running without arguments) |
+| `--preset NAME` | `common` | `common`, `web`, `db`, `remote`, `all` |
+| `-p, --ports LIST` | — | custom port list: `22,80,443,8000-8010` (incompatible with `--preset`) |
+| `-t, --timeout SEC` | `1.2` | TCP connection timeout |
+| `--verify-timeout SEC` | `1.5` | how long to wait for the service response |
+| `-c, --concurrency N` | `800` | number of simultaneous connections (1–5000) |
+| `-r, --retries N` | `1` | retries on TCP connection timeout (0–10) |
+| `--verify auto\|connect` | `auto` | verify the service response or trust TCP only |
+| `--all-ports` | off | do not stop at the first open port: check every port on every IP (slower) |
+| `--no-details` | off | do not create or touch the ports file |
+| `--pause` / `--no-pause` | auto | wait / do not wait for Enter at the end (double-click waits, terminal launch does not) |
 
-Пути `--input`, `--output` и `--details` должны быть разными. Относительные пути из командной строки считаются от текущей папки; без параметров открывается окно интерфейса. При `--format ip` или `--format ip-port` оба файла результатов всё равно очищаются в начале запуска, но заполняется только нужный.
+The `--input`, `--output` and `--details` paths must be different. Relative paths from the command line are resolved against the current directory; running without arguments opens the GUI window. With `--format ip` or `--format ip-port` both result files are still cleared at the start of the run, but only the selected one is filled.
 
-## Скорость и точность
+## Speed and accuracy
 
-- Асинхронный `asyncio` на Windows (Proactor), 800 одновременных подключений по умолчанию; адреса перебираются лениво, память не зависит от размера диапазона.
-- Закрытые порты, отвечающие RST, отсекаются за миллисекунды. Таймауты TCP повторяются (`--retries`), чтобы не потерять медленный хост из-за случайной потери пакета.
-- После подтверждения первого порта остальные порты IP пропускаются (`--all-ports` / галочка «Проверять все порты у каждого IP» отключает это).
-- Оценка времени в начале сканирования — худший случай, когда никто не отвечает; реальное время обычно меньше.
-- В сети с «подделывающим» TCP-прокси (как в некоторых виртуальных окружениях) каждый неподтверждённый кандидат ждёт `--verify-timeout`, поэтому время ближе к оценке; уменьшать `--verify-timeout` ниже 1 с стоит осторожно — медленные зарубежные серверы могут не успеть ответить.
-- Для больших диапазонов (сотни тысяч адресов) используйте разумный набор портов (`web`, свой список): `all` на больших подсетях занимает дни.
+- Asynchronous `asyncio` on Windows (Proactor), 800 simultaneous connections by default; addresses are iterated lazily, so memory usage does not depend on the range size.
+- Closed ports that answer with RST are filtered out in milliseconds. TCP timeouts are retried (`--retries`) so a slow host is not lost because of a random packet drop.
+- After the first port is confirmed, the remaining ports of that IP are skipped (`--all-ports` / the "Probe all ports on every IP (slower)" checkbox disables this).
+- The time estimate at the start of a scan is the worst case when nobody responds; actual time is usually shorter.
+- On a network with a "faking" TCP proxy (as in some virtual environments), every unconfirmed candidate waits for `--verify-timeout`, so the actual time is closer to the estimate; lowering `--verify-timeout` below 1 s should be done carefully — slow remote servers may not respond in time.
+- For large ranges (hundreds of thousands of addresses), use a reasonable port preset (`web`, a custom list): `all` on large subnets takes days.
 
-## Сборка exe заново
+## Rebuilding the exe
 
 ```powershell
 python -m pip install pyinstaller
@@ -184,8 +184,10 @@ python -m PyInstaller --onefile --windowed --name ips_scanner --hidden-import ip
 Copy-Item dist\ips_scanner.exe . -Force
 ```
 
-Сборка оконная (`--windowed`): при запуске без параметров открывается окно без чёрной консоли, а при запуске с параметрами из cmd/PowerShell exe подключается к консоли и работает как обычная консольная программа. `ips_scanner.exe` — автономный 64-битный исполняемый файл Windows, собранный PyInstaller 6.22 (Python 3.14). При первом запуске возможна проверка антивирусом/SmartScreen, как у любого неподписанного exe.
+The build is windowed (`--windowed`): launching without arguments opens the window without a black console, while launching with arguments from cmd/PowerShell attaches the exe to the console and works as a regular console program. `ips_scanner.exe` is a standalone 64-bit Windows executable built with PyInstaller 6.22 (Python 3.14). On the first launch, antivirus/SmartScreen may check it, as with any unsigned exe.
 
-## Область применения
+## Scope of use
 
-Сканируйте только свои сети или сети, на проверку которых у вас есть разрешение.
+Scan only your own networks or networks you have permission to test.
+
+

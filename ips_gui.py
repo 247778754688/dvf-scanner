@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Окно с интерфейсом для ips_scanner.py (tkinter, без сторонних библиотек)."""
+"""GUI window for ips_scanner.py (tkinter, no third-party libraries)."""
 
 from __future__ import annotations
 
@@ -17,17 +17,17 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 GUI_PRESETS: list[tuple[str, str]] = [
-    ("common", "common — 35 распространённых портов"),
-    ("web", "web — веб (80, 443, 8080, 8443, ...)"),
-    ("db", "db — базы данных"),
-    ("remote", "remote — удалённый доступ (22, 3389, ...)"),
-    ("all", "all — все порты 1–65535"),
-    ("custom", "свой список портов"),
+    ("common", "common — 35 common ports"),
+    ("web", "web — web (80, 443, 8080, 8443, ...)"),
+    ("db", "db — databases"),
+    ("remote", "remote — remote access (22, 3389, ...)"),
+    ("all", "all — all ports 1–65535"),
+    ("custom", "custom port list"),
 ]
 PRESET_BY_LABEL = {label: key for key, label in GUI_PRESETS}
 VERIFY_LABELS = {
-    "auto": "Надёжно: подтверждать ответ сервиса",
-    "connect": "Быстро: только TCP-рукопожатие",
+    "auto": "Reliable: verify service response",
+    "connect": "Fast: TCP handshake only",
 }
 VERIFY_BY_LABEL = {label: key for key, label in VERIFY_LABELS.items()}
 GUI_SETTINGS_FILE = "scanner_ui.json"
@@ -62,7 +62,7 @@ def gui_main(core) -> int:
                 ctypes.windll.kernel32.FreeConsole()
         root = tk.Tk()
     except Exception as exc:
-        print(f"Не удалось открыть окно интерфейса: {exc}", file=sys.stderr)
+        print(f"Failed to open the interface window: {exc}", file=sys.stderr)
         return 1
     app = ScannerApp(core, root, load_ui_settings(core))
     root.mainloop()
@@ -121,13 +121,13 @@ class ScannerApp:
         for name in names:
             setattr(self, name, tk.StringVar(value="0"))
         self.progress_var = tk.DoubleVar(value=0.0)
-        self.progress_title_var = tk.StringVar(value="Обработано IP: 0 из 0 (0.0%)")
-        self.time_var = tk.StringVar(value="Прошло: 00:00   |   Осталось: ~00:00")
-        self.status_var = tk.StringVar(value="Готов к запуску")
+        self.progress_title_var = tk.StringVar(value="IPs processed: 0 of 0 (0.0%)")
+        self.time_var = tk.StringVar(value="Elapsed: 00:00   |   Remaining: ~00:00")
+        self.status_var = tk.StringVar(value="Ready to start")
 
     def _build_ui(self) -> None:
         root = self.root
-        root.title("Сканер открытых IP-адресов")
+        root.title("Open IP Address Scanner")
         root.geometry("980x760")
         root.minsize(860, 660)
         style = ttk.Style(root)
@@ -142,20 +142,20 @@ class ScannerApp:
         main = ttk.Frame(root, padding=10)
         main.pack(fill="both", expand=True)
 
-        frm_in = ttk.LabelFrame(main, text=" Файл с IP-диапазонами ", padding=6)
+        frm_in = ttk.LabelFrame(main, text=" IP range file ", padding=6)
         frm_in.pack(fill="x")
         row = ttk.Frame(frm_in)
         row.pack(fill="x")
         self.input_entry = ttk.Entry(row, textvariable=self.input_var)
         self.input_entry.pack(side="left", fill="x", expand=True)
-        self.btn_browse = ttk.Button(row, text="Обзор...", width=10, command=self._browse_input)
+        self.btn_browse = ttk.Button(row, text="Browse...", width=10, command=self._browse_input)
         self.btn_browse.pack(side="left", padx=(6, 0))
-        self.btn_edit = ttk.Button(row, text="Редактировать", width=14, command=self._edit_input)
+        self.btn_edit = ttk.Button(row, text="Edit", width=14, command=self._edit_input)
         self.btn_edit.pack(side="left", padx=(6, 0))
         ttk.Label(
             frm_in,
-            text="Форматы: 192.168.1.0/24, 10.0.0.1-10.0.0.50, 8.8.8.8, 192.168.1.10-50; "
-            "несколько — через запятую или пробел; комментарии — с #",
+            text="Formats: 192.168.1.0/24, 10.0.0.1-10.0.0.50, 8.8.8.8, 192.168.1.10-50; "
+            "separate multiple entries with a comma or space; comments start with #",
             style="Name.TLabel",
         ).pack(anchor="w", pady=(4, 0))
         for widget, normal in (
@@ -165,12 +165,12 @@ class ScannerApp:
         ):
             self.lock_widgets.append((widget, normal))
 
-        frm_set = ttk.LabelFrame(main, text=" Настройки ", padding=6)
+        frm_set = ttk.LabelFrame(main, text=" Settings ", padding=6)
         frm_set.pack(fill="x", pady=(8, 0))
         frm_set.columnconfigure(1, weight=1)
         frm_set.columnconfigure(3, weight=1)
 
-        ttk.Label(frm_set, text="Порты:").grid(row=0, column=0, sticky="w", padx=(0, 6), pady=2)
+        ttk.Label(frm_set, text="Ports:").grid(row=0, column=0, sticky="w", padx=(0, 6), pady=2)
         self.preset_combo = ttk.Combobox(
             frm_set,
             textvariable=self.preset_var,
@@ -180,13 +180,13 @@ class ScannerApp:
         )
         self.preset_combo.grid(row=0, column=1, sticky="ew", pady=2)
         self.preset_combo.bind("<<ComboboxSelected>>", lambda _event: self._update_ports_state())
-        ttk.Label(frm_set, text="Свой список портов:").grid(
+        ttk.Label(frm_set, text="Custom port list:").grid(
             row=0, column=2, sticky="w", padx=(12, 6), pady=2
         )
         self.ports_entry = ttk.Entry(frm_set, textvariable=self.ports_var)
         self.ports_entry.grid(row=0, column=3, sticky="ew", pady=2)
 
-        ttk.Label(frm_set, text="Подтверждение:").grid(row=1, column=0, sticky="w", padx=(0, 6), pady=2)
+        ttk.Label(frm_set, text="Verification:").grid(row=1, column=0, sticky="w", padx=(0, 6), pady=2)
         self.verify_combo = ttk.Combobox(
             frm_set,
             textvariable=self.verify_var,
@@ -194,15 +194,15 @@ class ScannerApp:
             state="readonly",
         )
         self.verify_combo.grid(row=1, column=1, sticky="ew", pady=2)
-        ttk.Label(frm_set, text="Формат результата:").grid(
+        ttk.Label(frm_set, text="Output format:").grid(
             row=1, column=2, sticky="w", padx=(12, 6), pady=2
         )
         fmt_frame = ttk.Frame(frm_set)
         fmt_frame.grid(row=1, column=3, sticky="w", pady=2)
         for value, text in (
             ("ip", "IP (open_ips.txt)"),
-            ("ip-port", "IP:порт (open_ips_ports.txt)"),
-            ("both", "Оба файла"),
+            ("ip-port", "IP:port (open_ips_ports.txt)"),
+            ("both", "Both files"),
         ):
             rb = ttk.Radiobutton(fmt_frame, text=text, value=value, variable=self.format_var)
             rb.pack(side="left", padx=(0, 8))
@@ -216,18 +216,18 @@ class ScannerApp:
 
         opts = ttk.Frame(frm_set)
         opts.grid(row=2, column=0, columnspan=4, sticky="ew", pady=(6, 0))
-        ttk.Label(opts, text="Таймаут TCP, с:").pack(side="left")
+        ttk.Label(opts, text="TCP timeout, s:").pack(side="left")
         self.timeout_entry = ttk.Entry(opts, textvariable=self.timeout_var, width=6)
         self.timeout_entry.pack(side="left", padx=(4, 12))
-        ttk.Label(opts, text="Таймаут проверки, с:").pack(side="left")
+        ttk.Label(opts, text="Verification timeout, s:").pack(side="left")
         self.verify_timeout_entry = ttk.Entry(opts, textvariable=self.verify_timeout_var, width=6)
         self.verify_timeout_entry.pack(side="left", padx=(4, 12))
-        ttk.Label(opts, text="Потоков:").pack(side="left")
+        ttk.Label(opts, text="Threads:").pack(side="left")
         self.concurrency_entry = ttk.Entry(opts, textvariable=self.concurrency_var, width=6)
         self.concurrency_entry.pack(side="left", padx=(4, 12))
         self.all_ports_check = ttk.Checkbutton(
             opts,
-            text="Проверять все порты у каждого IP (медленнее)",
+            text="Probe all ports on every IP (slower)",
             variable=self.all_ports_var,
         )
         self.all_ports_check.pack(side="left")
@@ -242,16 +242,16 @@ class ScannerApp:
         frm_btn = ttk.Frame(main)
         frm_btn.pack(fill="x", pady=(8, 0))
         self.start_btn = ttk.Button(
-            frm_btn, text="▶  Начать сканирование", style="Start.TButton", command=self.start_scan
+            frm_btn, text="▶  Start scan", style="Start.TButton", command=self.start_scan
         )
         self.start_btn.pack(side="left")
         self.stop_btn = ttk.Button(
-            frm_btn, text="■  Остановить", command=self.stop_scan, state="disabled"
+            frm_btn, text="■  Stop", command=self.stop_scan, state="disabled"
         )
         self.stop_btn.pack(side="left", padx=(8, 0))
         ttk.Label(frm_btn, textvariable=self.status_var).pack(side="left", padx=(14, 0))
 
-        frm_prog = ttk.LabelFrame(main, text=" Прогресс ", padding=6)
+        frm_prog = ttk.LabelFrame(main, text=" Progress ", padding=6)
         frm_prog.pack(fill="x", pady=(8, 0))
         ttk.Label(frm_prog, textvariable=self.progress_title_var, style="Big.TLabel").pack(
             anchor="w"
@@ -263,18 +263,18 @@ class ScannerApp:
         for col in range(4):
             stats.columnconfigure(col, weight=1, uniform="stat")
         cards = (
-            ("Всего IP в диапазонах", self.var_total),
-            ("Обработано IP", self.var_checked),
-            ("Открыто IP", self.var_open),
-            ("Закрыто IP", self.var_closed),
-            ("Проверок портов", self.var_probes),
-            ("Открытых пар IP:порт", self.var_open_ports),
-            ("Закрыто портов (RST)", self.var_refused),
-            ("Таймаутов", self.var_timeouts),
-            ("Не подтверждено", self.var_unverified),
-            ("Ошибок", self.var_errors),
-            ("Пропущено портов", self.var_skipped),
-            ("Скорость", self.var_speed),
+            ("Total IPs in ranges", self.var_total),
+            ("IPs processed", self.var_checked),
+            ("Open IPs", self.var_open),
+            ("Closed IPs", self.var_closed),
+            ("Port probes", self.var_probes),
+            ("Open IP:port pairs", self.var_open_ports),
+            ("Closed ports (RST)", self.var_refused),
+            ("Timeouts", self.var_timeouts),
+            ("Unverified", self.var_unverified),
+            ("Errors", self.var_errors),
+            ("Skipped ports", self.var_skipped),
+            ("Speed", self.var_speed),
         )
         for index, (title, var) in enumerate(cards):
             row_no, col_no = divmod(index, 4)
@@ -284,10 +284,10 @@ class ScannerApp:
             ttk.Label(card, textvariable=var, style="Value.TLabel").pack(anchor="w")
         ttk.Label(frm_prog, textvariable=self.time_var).pack(anchor="w", pady=(4, 0))
 
-        frm_res = ttk.LabelFrame(main, text=" Открытые IP ", padding=6)
+        frm_res = ttk.LabelFrame(main, text=" Open IPs ", padding=6)
         self.tree = ttk.Treeview(frm_res, columns=("ip", "ports"), show="headings", height=5)
-        self.tree.heading("ip", text="IP-адрес")
-        self.tree.heading("ports", text="Открытые порты")
+        self.tree.heading("ip", text="IP address")
+        self.tree.heading("ports", text="Open ports")
         self.tree.column("ip", width=220, anchor="w", stretch=False)
         self.tree.column("ports", width=420, anchor="w")
         tree_scroll = ttk.Scrollbar(frm_res, orient="vertical", command=self.tree.yview)
@@ -295,7 +295,7 @@ class ScannerApp:
         self.tree.pack(side="left", fill="both", expand=True)
         tree_scroll.pack(side="right", fill="y")
 
-        frm_log = ttk.LabelFrame(main, text=" Сообщения ", padding=4)
+        frm_log = ttk.LabelFrame(main, text=" Messages ", padding=4)
         frm_log.pack(side="bottom", fill="x", pady=(8, 0))
         frm_res.pack(side="top", fill="both", expand=True, pady=(8, 0))
         self.log_text = tk.Text(frm_log, height=4, wrap="word", state="disabled", relief="flat")
@@ -318,9 +318,9 @@ class ScannerApp:
 
     def _browse_input(self) -> None:
         path = filedialog.askopenfilename(
-            title="Выберите файл с IP-диапазонами",
+            title="Select the IP ranges file",
             initialdir=str(self.base_dir),
-            filetypes=[("Текстовые файлы", "*.txt"), ("Все файлы", "*.*")],
+            filetypes=[("Text files", "*.txt"), ("All files", "*.*")],
         )
         if path:
             self.input_var.set(path)
@@ -330,12 +330,12 @@ class ScannerApp:
         if not path.is_absolute():
             path = self.base_dir / path
         if not path.is_file():
-            messagebox.showwarning("Файл не найден", f"Файл не найден:\n{path}")
+            messagebox.showwarning("File not found", f"File not found:\n{path}")
             return
         try:
             os.startfile(str(path))  # type: ignore[attr-defined]
         except Exception as exc:
-            messagebox.showerror("Ошибка", f"Не удалось открыть файл:\n{exc}")
+            messagebox.showerror("Error", f"Failed to open the file:\n{exc}")
 
     def _current_settings(self) -> dict:
         return {
@@ -365,26 +365,26 @@ class ScannerApp:
         try:
             timeout = float(self.timeout_var.get().replace(",", "."))
         except ValueError:
-            raise core.ConfigError("некорректный таймаут TCP") from None
+            raise core.ConfigError("invalid TCP timeout") from None
         try:
             verify_timeout = float(self.verify_timeout_var.get().replace(",", "."))
         except ValueError:
-            raise core.ConfigError("некорректный таймаут проверки") from None
+            raise core.ConfigError("invalid verification timeout") from None
         try:
             concurrency = int(self.concurrency_var.get())
         except ValueError:
-            raise core.ConfigError("некорректное число потоков") from None
+            raise core.ConfigError("invalid thread count") from None
         if not 0 < timeout <= 60:
-            raise core.ConfigError("таймаут TCP должен быть в пределах (0; 60] секунд")
+            raise core.ConfigError("TCP timeout must be within (0; 60] seconds")
         if not 0.2 <= verify_timeout <= 15:
-            raise core.ConfigError("таймаут проверки должен быть в пределах 0.2–15 секунд")
+            raise core.ConfigError("verification timeout must be within 0.2–15 seconds")
         if not 1 <= concurrency <= 5000:
-            raise core.ConfigError("число потоков должно быть от 1 до 5000")
+            raise core.ConfigError("thread count must be between 1 and 5000")
         verify = VERIFY_BY_LABEL.get(self.verify_var.get(), "auto")
         all_ports = bool(self.all_ports_var.get())
         if all_ports:
             ports = core.merge_ports(ports, list(range(1, 65536)))
-            ports_label += " + все остальные порты 1-65535"
+            ports_label += " + all other ports 1-65535"
         fmt = self.format_var.get()
         if fmt not in ("ip", "ip-port", "both"):
             fmt = "both"
@@ -412,14 +412,14 @@ class ScannerApp:
         try:
             s = self._collect_settings()
         except (core.ConfigError, OSError) as exc:
-            messagebox.showerror("Ошибка", str(exc))
+            messagebox.showerror("Error", str(exc))
             return
         save_ui_settings(core, self._current_settings())
         try:
             core._clear_file(self.output_path)
             core._clear_file(self.details_path)
         except OSError as exc:
-            messagebox.showerror("Ошибка", f"Не удалось очистить файлы результата:\n{exc}")
+            messagebox.showerror("Error", f"Failed to clear the result files:\n{exc}")
             return
         host_count = sum(item.count for item in s["parsed"].intervals)
         total_probes = host_count * len(s["ports"])
@@ -427,9 +427,9 @@ class ScannerApp:
         self.running = True
         self.stop_requested = False
         self._set_running(True)
-        self.status_var.set("Сканирование...")
+        self.status_var.set("Scanning...")
         self.progress_title_var.set(
-            f"Обработано IP: 0 из {core._fmt_int(host_count)} (0.0%)"
+            f"IPs processed: 0 of {core._fmt_int(host_count)} (0.0%)"
         )
         self.worker = threading.Thread(
             target=self._scan_thread, args=(s, host_count, total_probes), daemon=True
@@ -447,8 +447,8 @@ class ScannerApp:
         ):
             var.set("0")
         self.var_probes.set(f"0 / {fmt_count(total_probes)}")
-        self.var_speed.set("0 пров/с")
-        self.time_var.set("Прошло: 00:00   |   Осталось: ~00:00")
+        self.var_speed.set("0 probes/s")
+        self.time_var.set("Elapsed: 00:00   |   Remaining: ~00:00")
         self.progress_var.set(0.0)
         for item in self.tree.get_children():
             self.tree.delete(item)
@@ -457,25 +457,25 @@ class ScannerApp:
         self.log_text.configure(state="normal")
         self.log_text.delete("1.0", "end")
         self.log_text.configure(state="disabled")
-        self._add_log(f"Файл: {s['input_path']}")
+        self._add_log(f"File: {s['input_path']}")
         self._add_log(
-            f"Уникальных IP: {fmt_count(host_count)} | портов: {len(s['ports'])} "
-            f"({s['ports_label']}) | проверок: {fmt_count(total_probes)}"
+            f"Unique IPs: {fmt_count(host_count)} | ports: {len(s['ports'])} "
+            f"({s['ports_label']}) | probes: {fmt_count(total_probes)}"
         )
         if s["verify"] == "connect":
-            self._add_log("Подтверждение: только TCP-рукопожатие (быстрый режим)")
+            self._add_log("Verification: TCP handshake only (fast mode)")
         else:
             self._add_log(
-                f"Подтверждение: ответ сервиса, таймаут {s['verify_timeout']:g} с"
+                f"Verification: service response, timeout {s['verify_timeout']:g} s"
             )
         if s["format"] == "ip":
-            self._add_log(f"Результат: только IP → {self.output_path}")
+            self._add_log(f"Result: IP only → {self.output_path}")
         elif s["format"] == "ip-port":
-            self._add_log(f"Результат: IP:порт → {self.details_path}")
+            self._add_log(f"Result: IP:port → {self.details_path}")
         else:
-            self._add_log(f"Результат: IP → {self.output_path}; IP:порт → {self.details_path}")
+            self._add_log(f"Result: IP → {self.output_path}; IP:port → {self.details_path}")
         for warning in s["parsed"].warnings:
-            self._add_log(f"Предупреждение: {warning}")
+            self._add_log(f"Warning: {warning}")
 
     def _set_running(self, running: bool) -> None:
         for widget, normal in self.lock_widgets:
@@ -492,7 +492,7 @@ class ScannerApp:
         if not self.running or self.stop_requested:
             return
         self.stop_requested = True
-        self.status_var.set("Остановка...")
+        self.status_var.set("Stopping...")
         self.stop_btn.configure(state="disabled")
         loop, task = self.loop, self.task
         if loop is not None and task is not None:
@@ -571,7 +571,7 @@ class ScannerApp:
                     details_sink.flush()
                 core._rewrite_results(result_path, details_path, state.open_hosts, fmt)
             except OSError as exc:
-                error = error or f"ошибка записи результата: {exc}"
+                error = error or f"failed to write results: {exc}"
             snap = core.progress_snapshot(state, time.monotonic() - elapsed)
             snap["elapsed"] = elapsed
             ips = sorted(state.open_hosts, key=core.ip_sort_key)
@@ -631,15 +631,15 @@ class ScannerApp:
         self.var_unverified.set(fmt(snap["unverified"]))
         self.var_errors.set(fmt(snap["errors"]))
         self.var_skipped.set(fmt(snap["skipped"]))
-        self.var_speed.set(f"{fmt(int(round(snap['probe_rate'])))} пров/с")
+        self.var_speed.set(f"{fmt(int(round(snap['probe_rate'])))} probes/s")
         self.progress_var.set(min(100.0, snap["percent"]))
         self.progress_title_var.set(
-            f"Обработано IP: {fmt(snap['hosts_checked'])} из {fmt(snap['total_hosts'])} "
+            f"IPs processed: {fmt(snap['hosts_checked'])} of {fmt(snap['total_hosts'])} "
             f"({snap['percent']:.1f}%)"
         )
         self.time_var.set(
-            f"Прошло: {core.format_duration(snap['elapsed'])}   |   "
-            f"Осталось: ~{core.format_duration(snap['eta'])}"
+            f"Elapsed: {core.format_duration(snap['elapsed'])}   |   "
+            f"Remaining: ~{core.format_duration(snap['eta'])}"
         )
 
     def _reorder_tree(self, ips: list[str]) -> None:
@@ -657,37 +657,37 @@ class ScannerApp:
         if not interrupted and snap["total_hosts"]:
             self.progress_var.set(100.0)
             self.progress_title_var.set(
-                f"Обработано IP: {core._fmt_int(snap['hosts_checked'])} из "
+                f"IPs processed: {core._fmt_int(snap['hosts_checked'])} of "
                 f"{core._fmt_int(snap['total_hosts'])} (100.0%)"
             )
             self.time_var.set(
-                f"Прошло: {core.format_duration(snap['elapsed'])}   |   Осталось: 00:00"
+                f"Elapsed: {core.format_duration(snap['elapsed'])}   |   Remaining: 00:00"
             )
         self._reorder_tree(ips)
         self.running = False
         self._set_running(False)
         if error:
-            self.status_var.set("Ошибка")
+            self.status_var.set("Error")
         elif interrupted:
-            self.status_var.set("Остановлено")
+            self.status_var.set("Stopped")
         else:
-            self.status_var.set("Готово")
+            self.status_var.set("Done")
         fmt = core._fmt_int
         self._add_log(
-            f"Итог: обработано IP {fmt(snap['hosts_checked'])} из {fmt(snap['total_hosts'])}; "
-            f"открыто IP {fmt(snap['open_hosts'])}; закрыто IP {fmt(snap['closed_hosts'])}; "
-            f"открытых пар IP:порт {fmt(snap['open_ports'])}; "
-            f"время {core.format_duration(snap['elapsed'])}"
+            f"Summary: IPs processed {fmt(snap['hosts_checked'])} of {fmt(snap['total_hosts'])}; "
+            f"open IPs {fmt(snap['open_hosts'])}; closed IPs {fmt(snap['closed_hosts'])}; "
+            f"open IP:port pairs {fmt(snap['open_ports'])}; "
+            f"time {core.format_duration(snap['elapsed'])}"
         )
         if interrupted:
-            self._add_log("Сканирование остановлено — результаты неполные, найденное сохранено.")
+            self._add_log("Scan stopped — results are incomplete; everything found has been saved.")
         if error:
-            self._add_log(f"Ошибка: {error}")
+            self._add_log(f"Error: {error}")
         if self.closing:
             self.root.destroy()
             return
         if error:
-            messagebox.showerror("Ошибка", error)
+            messagebox.showerror("Error", error)
             return
         output_format = self.format_var.get()
         if output_format == "ip":
@@ -696,15 +696,15 @@ class ScannerApp:
             paths = str(self.details_path)
         else:
             paths = f"{self.output_path}\n{self.details_path}"
-        title = "Сканирование остановлено" if interrupted else "Сканирование завершено"
+        title = "Scan stopped" if interrupted else "Scan completed"
         messagebox.showinfo(
             title,
-            f"Обработано IP: {fmt(snap['hosts_checked'])} из {fmt(snap['total_hosts'])}\n"
-            f"Открыто IP: {fmt(snap['open_hosts'])}\n"
-            f"Закрыто IP: {fmt(snap['closed_hosts'])}\n"
-            f"Открытых пар IP:порт: {fmt(snap['open_ports'])}\n"
-            f"Время: {core.format_duration(snap['elapsed'])}\n\n"
-            f"Результат:\n{paths}",
+            f"IPs processed: {fmt(snap['hosts_checked'])} of {fmt(snap['total_hosts'])}\n"
+            f"Open IPs: {fmt(snap['open_hosts'])}\n"
+            f"Closed IPs: {fmt(snap['closed_hosts'])}\n"
+            f"Open IP:port pairs: {fmt(snap['open_ports'])}\n"
+            f"Time: {core.format_duration(snap['elapsed'])}\n\n"
+            f"Result:\n{paths}",
         )
 
     def on_close(self) -> None:
@@ -713,13 +713,13 @@ class ScannerApp:
             self.root.destroy()
             return
         if not messagebox.askyesno(
-            "Сканирование идёт", "Идёт сканирование. Остановить его и выйти?"
+            "Scan in progress", "A scan is in progress. Stop it and exit?"
         ):
             return
         self.closing = True
         if not self.stop_requested:
             self.stop_requested = True
-            self.status_var.set("Остановка...")
+            self.status_var.set("Stopping...")
             self.stop_btn.configure(state="disabled")
             loop, task = self.loop, self.task
             if loop is not None and task is not None:

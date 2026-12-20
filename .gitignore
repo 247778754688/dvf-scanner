@@ -1,12 +1,12 @@
-# Результаты сканирования
+# Scan results
 open_ips.txt
 open_ips_ports.txt
 scan_log.txt
 
-# Локальные настройки окна интерфейса
+# Local GUI settings
 scanner_ui.json
 
-# Сборка PyInstaller
+# PyInstaller build
 build/
 dist/
 *.spec

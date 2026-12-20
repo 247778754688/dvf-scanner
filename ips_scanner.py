@@ -1,35 +1,35 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ips_scanner.py — быстрый и точный сканер открытых IP-адресов.
+"""ips_scanner.py - a fast and accurate open IP address scanner.
 
-Как работает:
-  1. Читает IP-диапазоны из ip_ranges.txt (IP, CIDR, диапазоны, IPv4/IPv6).
-  2. Асинхронно проверяет каждый адрес по списку TCP-портов (asyncio + 800
-     одновременных подключений, ленивый перебор адресов — память не растёт).
-  3. В режиме по умолчанию (--verify auto) открытым считается только тот порт,
-     где после TCP-соединения сервис реально ответил: HTTP-сервер — на HEAD,
-     TLS-сервер — на рукопожатие, SSH/SMTP/MySQL и др. — баннером, Redis,
-     PostgreSQL, SMB, RDP, MongoDB, Memcached, MSSQL, SOCKS5 — на свою пробу.
-     Это отсекает ложные срабатывания прокси, NAT и межсетевых экранов,
-     которые «отвечают» за недоступные адреса.
-  4. После первого подтверждённого порта IP считается открытым, остальные его
-     порты пропускаются (если не указан --all-ports).
-  5. open_ips.txt и open_ips_ports.txt очищаются при каждом запуске и
-     дополняются сразу по мере находок, затем сортируются.
-  6. Без параметров командной строки открывается окно с интерфейсом
-     (ips_gui.py): прогресс по IP, счётчики открытых/закрытых, выбор формата
-     результата (только IP или IP:порт). С параметрами — консольный режим;
-     формат результата задаёт --format {both,ip,ip-port}.
+How it works:
+  1. Reads IP ranges from ip_ranges.txt (IPs, CIDRs, ranges, IPv4/IPv6).
+  2. Asynchronously checks every address against a list of TCP ports (asyncio + 800
+     concurrent connections, lazy address iteration - memory usage stays flat).
+  3. In the default mode (--verify auto) a port is considered open only if,
+     after the TCP connection, the service actually responds: an HTTP server -
+     to HEAD, a TLS server - to a handshake, SSH/SMTP/MySQL etc. - with a banner,
+     Redis, PostgreSQL, SMB, RDP, MongoDB, Memcached, MSSQL, SOCKS5 - to their own probe.
+     This filters out false positives from proxies, NAT and firewalls
+     that "answer" on behalf of unreachable addresses.
+  4. After the first confirmed port the IP is considered open, and its remaining
+     ports are skipped (unless --all-ports is specified).
+  5. open_ips.txt and open_ips_ports.txt are cleared on every run and
+     appended to as findings arrive, then sorted.
+  6. Without command-line arguments, a GUI window opens
+     (ips_gui.py): IP progress, open/closed counters, and a choice of result
+     format (IP only or IP:port). With arguments, console mode is used;
+     the result format is set by --format {both,ip,ip-port}.
 
-Форматы ip_ranges.txt:
-    192.168.1.10                  один адрес
+ip_ranges.txt formats:
+    192.168.1.10                  single address
     192.168.1.0/24                CIDR
-    192.168.1.10-192.168.1.50     диапазон
-    192.168.1.10-50               диапазон по последнему октету
-    10.0.0.1-10.0.0.5, 10.0.1.0/24  несколько через запятую
-    # комментарий
+    192.168.1.10-192.168.1.50     range
+    192.168.1.10-50               range by last octet
+    10.0.0.1-10.0.0.5, 10.0.1.0/24  several separated by commas
+    # comment
 
-Зависимостей нет — только стандартная библиотека Python 3.11+.
+No dependencies - Python 3.11+ standard library only.
 """
 
 from __future__ import annotations
@@ -53,19 +53,19 @@ DEFAULT_OUTPUT = "open_ips.txt"
 DEFAULT_DETAILS = "open_ips_ports.txt"
 
 DEFAULT_PRESET = "common"
-DEFAULT_TIMEOUT = 1.2      # секунд на одну TCP-попытку
-DEFAULT_CONCURRENCY = 800  # одновременных TCP-подключений
-DEFAULT_RETRIES = 1        # повтор таймаута (0 = без повторов)
-DEFAULT_VERIFY = "auto"    # auto = подтверждать ответом сервиса, connect = только TCP
-DEFAULT_VERIFY_TIMEOUT = 1.5  # секунд на подтверждение ответа сервиса
+DEFAULT_TIMEOUT = 1.2      # seconds per TCP attempt
+DEFAULT_CONCURRENCY = 800  # concurrent TCP connections
+DEFAULT_RETRIES = 1        # timeout retries (0 = no retries)
+DEFAULT_VERIFY = "auto"    # auto = confirm by service response, connect = TCP only
+DEFAULT_VERIFY_TIMEOUT = 1.5  # seconds to confirm a service response
 
-# Как подтверждается открытый порт в режиме --verify auto:
-#   * баннерные сервисы сами присылают приветствие (SSH, FTP, SMTP, MySQL...);
-#   * HTTP-сервисы отвечают на HEAD-запрос;
-#   * TLS-сервисы проходят настоящее TLS-рукопожатие (OpenSSL);
-#   * для остальных известных портов отправляется своя протокольная проба;
-#   * порты камер/видеонаблюдения (8000, 37777, 6000, 9008, 1935) проверяются
-#     несколькими пробами: баннер, HTTP, RTSP, RTMP, DVRIP (Dahua), X11.
+# How an open port is confirmed in --verify auto mode:
+#   * banner services send their greeting themselves (SSH, FTP, SMTP, MySQL...);
+#   * HTTP services respond to a HEAD request;
+#   * TLS services complete a real TLS handshake (OpenSSL);
+#   * for other known ports a dedicated protocol probe is sent;
+#   * camera/video surveillance ports (8000, 37777, 6000, 9008, 1935) are checked
+#     with several probes: banner, HTTP, RTSP, RTMP, DVRIP (Dahua), X11.
 BANNER_PORTS = {21, 22, 23, 25, 110, 143, 587, 3306, 5900}
 TLS_PORTS = {443, 465, 636, 853, 990, 993, 995, 5061, 5986, 8443, 8883, 9443}
 HTTP_PORTS = {
@@ -73,8 +73,8 @@ HTTP_PORTS = {
     9200, 2375,
 }
 
-# Порты в порядке убывания вероятности открытия: чем раньше порт,
-# тем быстрее сканер подтвердит открытый IP и пропустит остальные порты.
+# Ports ordered by decreasing likelihood of being open: the earlier the port,
+# the faster the scanner confirms an open IP and skips the remaining ports.
 PORT_PRESETS: dict[str, list[int]] = {
     "common": [
         80, 443, 22, 445, 3389, 8080, 8443, 21, 25, 110, 143, 993, 995,
@@ -89,7 +89,7 @@ PORT_PRESETS: dict[str, list[int]] = {
 
 
 class ConfigError(Exception):
-    """Ошибка входных данных или параметров запуска."""
+    """Invalid input data or launch parameters."""
 
 
 @dataclass(frozen=True)
@@ -111,18 +111,18 @@ class ParsedRanges:
 
 
 def app_dir() -> Path:
-    """Папка рядом с exe (в собранной версии) или со скриптом."""
+    """Directory next to the exe (in a built version) or next to the script."""
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent
 
 
 def parse_ports(spec: str) -> list[int]:
-    """'80,443,8000-8010' -> [80, 443, 8000, ... 8010] без повторов."""
+    """'80,443,8000-8010' -> [80, 443, 8000, ... 8010] without duplicates."""
     ports: list[int] = []
     seen: set[int] = set()
     if not spec or not spec.strip():
-        raise ConfigError("пустой список портов")
+        raise ConfigError("empty port list")
     for raw in re.split(r"[,\s]+", spec.strip()):
         if not raw:
             continue
@@ -138,40 +138,40 @@ def parse_ports(spec: str) -> list[int]:
             else:
                 chunk = (int(raw),)
         except ValueError:
-            raise ConfigError(f"некорректный порт или диапазон: «{raw}»") from None
+            raise ConfigError(f"invalid port or range: \"{raw}\"") from None
         for port in chunk:
             if not 1 <= port <= 65535:
-                raise ConfigError(f"порт вне диапазона 1-65535: {port}")
+                raise ConfigError(f"port out of range 1-65535: {port}")
             if port not in seen:
                 seen.add(port)
                 ports.append(port)
     if not ports:
-        raise ConfigError("пустой список портов")
+        raise ConfigError("empty port list")
     return ports
 
 
 def resolve_ports(preset: str | None, custom: str | None) -> tuple[list[int], str]:
-    """Вернуть список портов и его человекочитаемое описание."""
+    """Return the port list and its human-readable description."""
     if custom:
         ports = parse_ports(custom)
-        return ports, f"свой список ({len(ports)})"
+        return ports, f"custom list ({len(ports)})"
     name = (preset or DEFAULT_PRESET).strip().lower()
     if name not in PORT_PRESETS:
         names = ", ".join(PORT_PRESETS)
-        raise ConfigError(f"неизвестный набор портов «{name}». Доступны: {names}")
-    return list(PORT_PRESETS[name]), f"набор «{name}» ({len(PORT_PRESETS[name])})"
+        raise ConfigError(f"unknown port preset \"{name}\". Available: {names}")
+    return list(PORT_PRESETS[name]), f"preset \"{name}\" ({len(PORT_PRESETS[name])})"
 
 
 _SHORT_RANGE_RE = re.compile(r"^(\d{1,3}\.\d{1,3}\.\d{1,3}\.)(\d{1,3})-(\d{1,3})$")
 
 
 def _parse_token(token: str) -> Interval:
-    """Разобрать один элемент: IP, CIDR, полный диапазон или a.b.c.d-e."""
+    """Parse a single item: IP, CIDR, full range or a.b.c.d-e."""
     if "/" in token:
         try:
             network = ipaddress.ip_network(token, strict=False)
         except ValueError:
-            raise ValueError("некорректный IP/CIDR") from None
+            raise ValueError("invalid IP/CIDR") from None
         return Interval(network.version, int(network.network_address), int(network.broadcast_address))
 
     if "-" in token:
@@ -180,36 +180,36 @@ def _parse_token(token: str) -> Interval:
             prefix, lo_text, hi_text = short.groups()
             lo, hi = int(lo_text), int(hi_text)
             try:
-                first = ipaddress.IPv4Address(prefix + lo_text)  # проверяет префикс и lo
+                first = ipaddress.IPv4Address(prefix + lo_text)  # validates prefix and lo
                 ipaddress.IPv4Address(prefix + hi_text)
             except ValueError:
-                raise ValueError("некорректный IPv4-адрес в диапазоне") from None
+                raise ValueError("invalid IPv4 address in range") from None
             if lo > hi:
-                raise ValueError("начало диапазона больше конца")
+                raise ValueError("range start is greater than range end")
             return Interval(4, int(first), int(first) + (hi - lo))
         left, sep, right = token.partition("-")
         if not sep or "-" in right:
-            raise ValueError("непонятный диапазон")
+            raise ValueError("unrecognized range")
         try:
             first_ip = ipaddress.ip_address(left)
             last_ip = ipaddress.ip_address(right)
         except ValueError:
-            raise ValueError("некорректный IP-адрес в диапазоне") from None
+            raise ValueError("invalid IP address in range") from None
         if first_ip.version != last_ip.version:
-            raise ValueError("адреса разных версий IP")
+            raise ValueError("addresses of different IP versions")
         if int(first_ip) > int(last_ip):
-            raise ValueError("начало диапазона больше конца")
+            raise ValueError("range start is greater than range end")
         return Interval(first_ip.version, int(first_ip), int(last_ip))
 
     try:
         address = ipaddress.ip_address(token)
     except ValueError:
-        raise ValueError("некорректный IP-адрес") from None
+        raise ValueError("invalid IP address") from None
     return Interval(address.version, int(address), int(address))
 
 
 def _merge_intervals(intervals: list[Interval]) -> list[Interval]:
-    """Объединить пересекающиеся и соседние интервалы, убрать дубли."""
+    """Merge overlapping and adjacent intervals, remove duplicates."""
     result: list[Interval] = []
     for version in (4, 6):
         items = sorted(
@@ -228,7 +228,7 @@ def _merge_intervals(intervals: list[Interval]) -> list[Interval]:
 
 
 def parse_ranges_text(text: str) -> ParsedRanges:
-    """Разобрать содержимое файла диапазонов. Ошибочные строки пропускаются."""
+    """Parse the contents of the ranges file. Invalid lines are skipped."""
     intervals: list[Interval] = []
     warnings: list[str] = []
     entries = 0
@@ -242,7 +242,7 @@ def parse_ranges_text(text: str) -> ParsedRanges:
             try:
                 intervals.append(_parse_token(token))
             except ValueError as exc:
-                warnings.append(f"строка {line_no}: «{token}» пропущено — {exc}")
+                warnings.append(f"line {line_no}: \"{token}\" skipped - {exc}")
                 continue
             entries += 1
 
@@ -254,7 +254,7 @@ def format_ipv4(value: int) -> str:
 
 
 def iter_hosts(intervals: list[Interval]) -> Iterator[str]:
-    """Ленивый перебор адресов: миллионы IP не занимают память."""
+    """Lazy address iteration: millions of IPs don't consume memory."""
     for item in intervals:
         if item.version == 4:
             for value in range(item.start, item.end + 1):
@@ -273,7 +273,7 @@ def format_endpoint(ip: str, port: int) -> str:
     return f"[{ip}]:{port}" if ":" in ip else f"{ip}:{port}"
 
 
-# --------------------------------------------------------- пробы подтверждения
+# --------------------------------------------------------- verification probes
 
 def _http_probe(ip: str) -> bytes:
     host = f"[{ip}]" if ":" in ip else ip
@@ -325,7 +325,7 @@ def _mongodb_probe() -> bytes:
 
 SPECIAL_PROBES: dict[int, bytes] = {
     53: _dns_probe(),
-    1080: b"\x05\x01\x00",  # SOCKS5: приветствие без аутентификации
+    1080: b"\x05\x01\x00",  # SOCKS5: greeting without authentication
     1433: bytes.fromhex(  # TDS PreLogin (MSSQL)
         "1201001a00000100" "00000b0006" "0100110001" "ff" "00000000000000"
     ),
@@ -349,28 +349,28 @@ def _rtsp_probe(ip: str, port: int) -> bytes:
 
 
 def _rtmp_probe() -> bytes:
-    """RTMP: C0 (версия 3) + C1 (1536 нулевых байт) — начало рукопожатия."""
+    """RTMP: C0 (version 3) + C1 (1536 zero bytes) - start of the handshake."""
     return b"\x03" + b"\x00" * 1536
 
 
 def _x11_probe() -> bytes:
-    """X11: запрос установки соединения (little-endian, протокол 11.0)."""
+    """X11: connection setup request (little-endian, protocol 11.0)."""
     return b"l\x00\x0b\x00" + b"\x00" * 8
 
 
 def _dahua_probe() -> bytes:
-    """Dahua DVRIP: запрос realm/random (порт 37777)."""
+    """Dahua DVRIP: realm/random request (port 37777)."""
     return b"\xa0\x01\x00\x00" + b"\x00" * 20 + bytes.fromhex("050201010000a1aa")
 
 
-# Порядок проб для портов камер/видеонаблюдения: первая проба отправляется
-# в уже открытом соединении, запасные — новыми соединениями, пока есть время.
+# Probe order for camera/video surveillance ports: the first probe is sent
+# over the already open connection, fallbacks go over new connections while time remains.
 CAMERA_PROBE_KINDS: dict[int, tuple[str, ...]] = {
-    8000: ("http", "rtsp"),     # Hikvision SDK (сам шлёт баннер) или веб/ISAPI
+    8000: ("http", "rtsp"),     # Hikvision SDK (sends its own banner) or web/ISAPI
     37777: ("dahua", "http"),   # Dahua DVRIP
-    6000: ("x11", "http"),      # X11 или веб-интерфейс камеры
-    9008: ("http", "rtsp"),     # веб-интерфейс или RTSP
-    1935: ("rtmp", "http"),     # RTMP-поток или веб-интерфейс
+    6000: ("x11", "http"),      # X11 or camera web interface
+    9008: ("http", "rtsp"),     # web interface or RTSP
+    1935: ("rtmp", "http"),     # RTMP stream or web interface
 }
 
 
@@ -390,7 +390,7 @@ def _camera_payloads(ip: str, port: int) -> list[bytes]:
     return payloads
 
 
-# --------------------------------------------------------------- сканирование
+# --------------------------------------------------------------- scanning
 
 @dataclass
 class ScanState:
@@ -403,8 +403,8 @@ class ScanState:
     unverified: int = 0
     errors: int = 0
     skipped: int = 0
-    host_checked: int = 0          # IP, у которых проверены все нужные порты
-    closed_hosts: int = 0          # IP завершены без единого открытого порта
+    host_checked: int = 0          # IPs whose required ports have all been checked
+    closed_hosts: int = 0          # IPs finished with no open port at all
     final_checked_hosts: set[str] = field(default_factory=set)
     ports_per_host: int = 0
     host_remaining: dict[str, int] = field(default_factory=dict)
@@ -433,15 +433,15 @@ class ScanOptions:
 
     @property
     def per_probe(self) -> float:
-        """Худшая длительность одной проверки, сек."""
+        """Worst-case duration of a single probe, sec."""
         value = self.timeout * (self.retries + 1)
         if self.verify_mode != "connect":
             value += self.verify_timeout
         return value
 
 
-# Нехватка локальных ресурсов (эфемерные порты, буферы, дескрипторы) — это сбой
-# сканера, а не признак закрытого хоста, поэтому такие попытки повторяются.
+# Local resource exhaustion (ephemeral ports, buffers, descriptors) is a scanner
+# failure, not a sign of a closed host, so such attempts are retried.
 _LOCAL_RESOURCE_ERRNOS = {11, 23, 24, 98, 99, 105, 10024, 10048, 10049, 10055}
 
 
@@ -451,7 +451,7 @@ def _is_local_resource_error(exc: OSError) -> bool:
 
 
 async def _read_some(reader: asyncio.StreamReader, timeout: float) -> bytes | None:
-    """Прочитать первые байты ответа. None — таймаут/ошибка, b'' — закрытие."""
+    """Read the first response bytes. None - timeout/error, b'' - close."""
     if timeout <= 0:
         return None
     try:
@@ -482,7 +482,7 @@ async def _send_and_read(
 
 
 async def _verify_tls(writer: asyncio.StreamWriter, timeout: float) -> bool:
-    """Настоящее TLS-рукопожатие поверх уже открытого соединения."""
+    """A real TLS handshake over an already open connection."""
     loop = asyncio.get_running_loop()
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
@@ -510,7 +510,7 @@ async def _verify_tls(writer: asyncio.StreamWriter, timeout: float) -> bool:
 
 
 async def _verify_fresh(ip: str, port: int, payload: bytes, timeout: float) -> bool:
-    """Запасная проверка новым соединением с произвольной пробой."""
+    """Fallback check over a new connection with an arbitrary probe."""
     loop = asyncio.get_running_loop()
     started = loop.time()
     try:
@@ -532,7 +532,7 @@ async def _verify_fresh(ip: str, port: int, payload: bytes, timeout: float) -> b
 
 
 async def _verify_http_fresh(ip: str, port: int, timeout: float) -> bool:
-    """Запасная HTTP-проверка новым соединением (например, HTTP на порту 443)."""
+    """Fallback HTTP check over a new connection (e.g. HTTP on port 443)."""
     return await _verify_fresh(ip, port, _http_probe(ip), timeout)
 
 
@@ -543,13 +543,13 @@ async def _verify_camera(
     port: int,
     timeout: float,
 ) -> bool:
-    """Подтверждение сервиса на портах камер: баннер + несколько проб."""
+    """Confirm a service on camera ports: banner + several probes."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout
     payloads = _camera_payloads(ip, port)
     if not payloads:
         return False
-    # 1. Часть устройств (например, Hikvision SDK на 8000) говорит первой.
+    # 1. Some devices (e.g. Hikvision SDK on 8000) speak first.
     data = await _read_some(reader, min(0.3, timeout * 0.25))
     if data:
         return True
@@ -557,12 +557,12 @@ async def _verify_camera(
     remaining = deadline - loop.time()
     if remaining <= 0.1:
         return False
-    # 2. Основная проба в уже открытом соединении.
+    # 2. Main probe over the already open connection.
     if not closed:
         share = remaining * (0.6 if len(payloads) > 1 else 1.0)
         if await _send_and_read(reader, writer, payloads[0], max(0.1, share)):
             return True
-    # 3. Запасные пробы новыми соединениями, пока не вышло время.
+    # 3. Fallback probes over new connections while time remains.
     for payload in payloads[1:]:
         remaining = deadline - loop.time()
         if remaining <= 0.15:
@@ -578,7 +578,7 @@ async def _verify_generic(
     ip: str,
     timeout: float,
 ) -> bool:
-    """Неизвестный порт: ждём баннер, затем пробуем HTTP HEAD."""
+    """Unknown port: wait for a banner, then try HTTP HEAD."""
     loop = asyncio.get_running_loop()
     deadline = loop.time() + timeout
     data = await _read_some(reader, min(0.5, timeout * 0.4))
@@ -599,7 +599,7 @@ async def _verify_service(
     port: int,
     timeout: float,
 ) -> bool:
-    """Подтвердить, что за портом действительно работает сервис."""
+    """Confirm that a service is actually running behind the port."""
     loop = asyncio.get_running_loop()
     if port in TLS_PORTS:
         started = loop.time()
@@ -624,7 +624,7 @@ async def _verify_service(
 async def _probe_once(
     ip: str, port: int, timeout: float, verify_timeout: float, verify_mode: str
 ) -> str:
-    """Одна попытка. Итог: open, unverified, refused, timeout или error."""
+    """One attempt. Outcome: open, unverified, refused, timeout or error."""
     for attempt in range(7):
         try:
             reader, writer = await asyncio.wait_for(
@@ -668,7 +668,7 @@ async def probe_port(
     verify_timeout: float,
     verify_mode: str,
 ) -> str:
-    """Попытка подключения с повторами только при таймауте."""
+    """Connection attempt with retries only on timeout."""
     outcome = "timeout"
     for _ in range(retries + 1):
         outcome = await _probe_once(ip, port, timeout, verify_timeout, verify_mode)
@@ -678,7 +678,7 @@ async def probe_port(
 
 
 def iter_probes(hosts: Iterator[str], ports: list[int]) -> Iterator[tuple[str, int]]:
-    """Ленивая последовательность (IP, порт): сначала все порты первого IP."""
+    """Lazy sequence of (IP, port): all ports of the first IP first."""
     for ip in hosts:
         for port in ports:
             yield ip, port
@@ -704,7 +704,7 @@ async def _worker(
         if track_hosts and ip not in state.host_remaining:
             state.host_remaining[ip] = state.ports_per_host
 
-        # Хост уже подтверждён на другом порту — остальные порты не нужны.
+        # Host already confirmed on another port - remaining ports not needed.
         if early_exit and ip in state.open_hosts:
             state.skipped += 1
             state.done += 1
@@ -742,7 +742,7 @@ async def _worker(
 
 
 def _release_probe(ip: str, state: ScanState, early_exit: bool) -> bool:
-    """Отметить завершение очередного порта IP. True — IP только что закрыт."""
+    """Mark completion of another port of the IP. True - the IP has just been closed."""
     remaining = state.host_remaining.get(ip)
     if remaining is None:
         return False
@@ -755,7 +755,7 @@ def _release_probe(ip: str, state: ScanState, early_exit: bool) -> bool:
 
 
 def _finish_host(ip: str, state: ScanState, early_exit: bool) -> bool:
-    """Учесть IP, у которого проверены все порты. True — IP закрыт."""
+    """Account for an IP whose ports have all been checked. True - the IP is closed."""
     if ip in state.final_checked_hosts:
         return False
     state.final_checked_hosts.add(ip)
@@ -776,7 +776,7 @@ def format_duration(seconds: float) -> str:
 
 
 def progress_snapshot(state: ScanState, started: float) -> dict:
-    """Снимок прогресса для интерфейса (обычные значения, без ссылок на состояние)."""
+    """Progress snapshot for the UI (plain values, no references to state)."""
     elapsed = max(time.monotonic() - started, 1e-9)
     total_hosts = state.total_hosts
     checked = state.host_checked
@@ -818,11 +818,11 @@ async def _progress_reporter(
             pass
         snap = progress_snapshot(state, started)
         line = (
-            f"Прогресс: {snap['percent']:5.1f}% | IP {_fmt_int(snap['hosts_checked'])}/"
-            f"{_fmt_int(snap['total_hosts'])} (открыто {_fmt_int(snap['open_hosts'])}, "
-            f"закрыто {_fmt_int(snap['closed_hosts'])}) | проверок {_fmt_int(snap['done'])}/"
-            f"{_fmt_int(snap['total_probes'])} | прошло {format_duration(snap['elapsed'])} | "
-            f"осталось ~{format_duration(snap['eta'])}"
+            f"Progress: {snap['percent']:5.1f}% | IP {_fmt_int(snap['hosts_checked'])}/"
+            f"{_fmt_int(snap['total_hosts'])} (open {_fmt_int(snap['open_hosts'])}, "
+            f"closed {_fmt_int(snap['closed_hosts'])}) | probes {_fmt_int(snap['done'])}/"
+            f"{_fmt_int(snap['total_probes'])} | elapsed {format_duration(snap['elapsed'])} | "
+            f"left ~{format_duration(snap['eta'])}"
         )
         if tty:
             sys.stdout.write("\r" + line + " " * 6)
@@ -839,7 +839,7 @@ async def _callback_reporter(
     stop: asyncio.Event,
     on_tick: Callable[[dict], None],
 ) -> None:
-    """Регулярно отдавать снимки прогресса наружу (для окна интерфейса)."""
+    """Regularly emit progress snapshots to the outside (for the UI window)."""
     while not stop.is_set():
         try:
             await asyncio.wait_for(stop.wait(), timeout=interval)
@@ -853,7 +853,7 @@ async def _callback_reporter(
 
 
 def merge_ports(ports: list[int], extra: list[int]) -> list[int]:
-    """Добавить порты к списку без дублей (порядок исходных сохраняется)."""
+    """Add ports to the list without duplicates (order of the originals preserved)."""
     result = list(ports)
     seen = set(result)
     for port in extra:
@@ -911,7 +911,7 @@ async def run_scan(
     return time.monotonic() - started
 
 
-# ---------------------------------------------------------------------- файлы
+# ---------------------------------------------------------------------- files
 
 WRITE_EVERY = 25
 
@@ -936,7 +936,7 @@ def _clear_file(path: Path) -> None:
 
 
 class AppendSink:
-    """Буферизованная дозапись строк; файл уже очищен при старте запуска."""
+    """Buffered line appending; the file has already been cleared at run start."""
 
     def __init__(self, path: Path) -> None:
         self.path = path
@@ -961,7 +961,7 @@ def _rewrite_results(
     open_hosts: dict[str, set[int]],
     output_format: str = "both",
 ) -> None:
-    """Записать итог в стабильном порядке: IP по возрастанию, порты по возрастанию."""
+    """Write the result in a stable order: IPs ascending, ports ascending."""
     ips = sorted(open_hosts, key=ip_sort_key)
     with output_path.open("w", encoding="utf-8", newline="\n") as handle:
         if output_format == "ip-port":
@@ -978,14 +978,14 @@ def _rewrite_results(
                     handle.write(format_endpoint(ip, port) + "\n")
 
 
-# --------------------------------------------------------------- CLI и запуск
+# --------------------------------------------------------------- CLI and launch
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ips_scanner",
-        description="Быстрый асинхронный сканер открытых IP-адресов (TCP connect).",
+        description="Fast asynchronous scanner for open IP addresses (TCP connect).",
         epilog=(
-            "Примеры:\n"
+            "Examples:\n"
             "  ips_scanner.exe\n"
             "  ips_scanner.exe --preset web\n"
             "  ips_scanner.exe --ports 22,80,443,8000-8010\n"
@@ -993,79 +993,79 @@ def build_parser() -> argparse.ArgumentParser:
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("-i", "--input", help=f"файл с диапазонами (по умолчанию {DEFAULT_INPUT})")
-    parser.add_argument("-o", "--output", help=f"файл с открытыми IP (по умолчанию {DEFAULT_OUTPUT})")
-    parser.add_argument("--details", help=f"файл «IP:порт» (по умолчанию {DEFAULT_DETAILS})")
+    parser.add_argument("-i", "--input", help=f"file with ranges (default {DEFAULT_INPUT})")
+    parser.add_argument("-o", "--output", help=f"file with open IPs (default {DEFAULT_OUTPUT})")
+    parser.add_argument("--details", help=f"\"IP:port\" file (default {DEFAULT_DETAILS})")
     parser.add_argument(
         "--preset",
         choices=list(PORT_PRESETS),
         default=None,
-        help=f"набор проверяемых портов (по умолчанию {DEFAULT_PRESET})",
+        help=f"preset of ports to check (default {DEFAULT_PRESET})",
     )
     parser.add_argument(
         "-p", "--ports",
         default=None,
-        help="свой список портов, например: 22,80,443,8000-8010",
+        help="custom list of ports, e.g. 22,80,443,8000-8010",
     )
     parser.add_argument(
         "-t", "--timeout",
         type=float,
         default=DEFAULT_TIMEOUT,
-        help=f"таймаут одной TCP-попытки, сек (по умолчанию {DEFAULT_TIMEOUT})",
+        help=f"timeout of one TCP attempt, sec (default {DEFAULT_TIMEOUT})",
     )
     parser.add_argument(
         "-c", "--concurrency",
         type=int,
         default=DEFAULT_CONCURRENCY,
-        help=f"одновременных подключений (по умолчанию {DEFAULT_CONCURRENCY})",
+        help=f"concurrent connections (default {DEFAULT_CONCURRENCY})",
     )
     parser.add_argument(
         "-r", "--retries",
         type=int,
         default=DEFAULT_RETRIES,
-        help=f"повторов после таймаута (по умолчанию {DEFAULT_RETRIES})",
+        help=f"retries after a timeout (default {DEFAULT_RETRIES})",
     )
     parser.add_argument(
         "--verify",
         choices=("auto", "connect"),
         default=DEFAULT_VERIFY,
         help=(
-            "auto — подтверждать ответом сервиса (точно, по умолчанию); "
-            "connect — доверять только TCP-рукопожатию (быстро, но возможны "
-            "ложные срабатывания за прокси/межсетевым экраном)"
+            "auto - confirm by service response (accurate, default); "
+            "connect - trust only the TCP handshake (fast, but false "
+            "positives are possible behind a proxy/firewall)"
         ),
     )
     parser.add_argument(
         "--verify-timeout",
         type=float,
         default=DEFAULT_VERIFY_TIMEOUT,
-        help=f"таймаут подтверждения ответа сервиса, сек (по умолчанию {DEFAULT_VERIFY_TIMEOUT})",
+        help=f"timeout for confirming a service response, sec (default {DEFAULT_VERIFY_TIMEOUT})",
     )
     parser.add_argument(
         "--all-ports",
         action="store_true",
-        help="проверять все порты у открытого IP, а не останавливаться на первом",
+        help="check all ports of an open IP instead of stopping at the first one",
     )
     parser.add_argument(
         "--format",
         choices=("both", "ip", "ip-port"),
         default="both",
         help=(
-            "формат результата: both — IP в -o и IP:порт в --details (по умолчанию); "
-            "ip — только IP; ip-port — строки IP:порт в файл -o"
+            "result format: both - IPs in -o and IP:port in --details (default); "
+            "ip - IPs only; ip-port - IP:port lines in the -o file"
         ),
     )
-    parser.add_argument("--no-details", action="store_true", help="не создавать файл с портами")
+    parser.add_argument("--no-details", action="store_true", help="do not create the ports file")
     parser.add_argument(
-        "--gui", action="store_true", help="открыть окно с интерфейсом (то же, что запуск без параметров)"
+        "--gui", action="store_true", help="open the GUI window (same as running without arguments)"
     )
-    parser.add_argument("--pause", action="store_true", help="всегда ждать Enter в конце")
-    parser.add_argument("--no-pause", action="store_true", help="никогда не ждать Enter в конце")
+    parser.add_argument("--pause", action="store_true", help="always wait for Enter at the end")
+    parser.add_argument("--no-pause", action="store_true", help="never wait for Enter at the end")
     return parser
 
 
 def _launched_by_double_click() -> bool:
-    """True, если exe запущен сам по себе (двойным щелчком), а не из терминала."""
+    """True if the exe was launched by itself (double-click), not from a terminal."""
     if os.name != "nt" or not getattr(sys, "frozen", False):
         return False
     try:
@@ -1084,13 +1084,13 @@ def _pause_at_end(args: argparse.Namespace) -> None:
     if not (args.pause or _launched_by_double_click()):
         return
     try:
-        input("\nНажмите Enter, чтобы закрыть окно...")
+        input("\nPress Enter to close this window...")
     except (EOFError, KeyboardInterrupt):
         pass
 
 
 def _attach_parent_console() -> bool:
-    """Для оконной сборки: подключиться к консоли cmd/PowerShell, откуда запущен exe."""
+    """For windowed builds: attach to the cmd/PowerShell console the exe was launched from."""
     if os.name != "nt":
         return False
     try:
@@ -1140,18 +1140,18 @@ def _configure_console() -> None:
 
 def _read_ranges(path: Path) -> ParsedRanges:
     if not path.exists():
-        raise ConfigError(f"файл с диапазонами не найден: {path}")
+        raise ConfigError(f"ranges file not found: {path}")
     if not path.is_file():
-        raise ConfigError(f"путь не является файлом: {path}")
+        raise ConfigError(f"path is not a file: {path}")
     try:
         text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
         text = path.read_text(encoding="cp1251", errors="replace")
     except OSError as exc:
-        raise ConfigError(f"не удалось прочитать {path}: {exc}") from None
+        raise ConfigError(f"failed to read {path}: {exc}") from None
     parsed = parse_ranges_text(text)
     if not parsed.intervals:
-        raise ConfigError(f"в файле {path} нет корректных диапазонов IP")
+        raise ConfigError(f"file {path} contains no valid IP ranges")
     return parsed
 
 
@@ -1162,23 +1162,23 @@ def _fmt_int(value: int) -> str:
 def _ports_preview(ports: list[int]) -> str:
     if len(ports) <= 12:
         return ", ".join(map(str, ports))
-    return ", ".join(map(str, ports[:10])) + f", ... , {ports[-1]} (всего {len(ports)})"
+    return ", ".join(map(str, ports[:10])) + f", ... , {ports[-1]} (total {len(ports)})"
 
 
 def _parse_and_validate(
     args: argparse.Namespace, input_path: Path
 ) -> tuple[ParsedRanges, list[int], str]:
     if args.preset and args.ports:
-        raise ConfigError("укажите что-то одно: --preset или --ports")
+        raise ConfigError("specify only one of: --preset or --ports")
     ports, ports_label = resolve_ports(args.preset, args.ports)
     if not 0 < args.timeout <= 60:
-        raise ConfigError("таймаут должен быть в пределах (0; 60] секунд")
+        raise ConfigError("timeout must be within (0; 60] seconds")
     if not 1 <= args.concurrency <= 5000:
-        raise ConfigError("число одновременных подключений должно быть от 1 до 5000")
+        raise ConfigError("concurrent connections must be between 1 and 5000")
     if not 0 <= args.retries <= 10:
-        raise ConfigError("число повторов должно быть от 0 до 10")
+        raise ConfigError("retries must be between 0 and 10")
     if not 0.2 <= args.verify_timeout <= 15:
-        raise ConfigError("--verify-timeout должен быть в пределах 0.2-15 секунд")
+        raise ConfigError("--verify-timeout must be within 0.2-15 seconds")
     parsed = _read_ranges(input_path)
     return parsed, ports, ports_label
 
@@ -1202,31 +1202,31 @@ def main(argv: list[str] | None = None) -> int:
     output_details_path = details_path if output_format == "both" else None
     paths = [input_path, output_path] + ([details_path] if details_path else [])
     if len({_norm_path(path) for path in paths}) != len(paths):
-        print("Ошибка: файлы --input, --output и --details должны быть разными.", file=sys.stderr)
+        print("Error: --input, --output and --details files must be different.", file=sys.stderr)
         _pause_at_end(args)
         return 2
 
-    # Файлы результатов очищаются при КАЖДОМ запуске, ещё до чтения диапазонов.
+    # Result files are cleared on EVERY run, before the ranges are even read.
     try:
         _clear_file(output_path)
         if details_path is not None:
             _clear_file(details_path)
         parsed, ports, ports_label = _parse_and_validate(args, input_path)
     except ConfigError as exc:
-        print(f"Ошибка: {exc}", file=sys.stderr)
+        print(f"Error: {exc}", file=sys.stderr)
         _pause_at_end(args)
         return 2
     except OSError as exc:
-        print(f"Ошибка доступа к файлу: {exc}", file=sys.stderr)
+        print(f"File access error: {exc}", file=sys.stderr)
         _pause_at_end(args)
         return 2
 
     for warning in parsed.warnings:
-        print(f"Предупреждение: {warning}")
+        print(f"Warning: {warning}")
 
     if args.all_ports:
         ports = merge_ports(ports, list(range(1, 65536)))
-        ports_label = ports_label + " + все остальные порты 1-65535"
+        ports_label = ports_label + " + all other ports 1-65535"
 
     host_count = sum(item.count for item in parsed.intervals)
     probes_total = host_count * len(ports)
@@ -1240,27 +1240,27 @@ def main(argv: list[str] | None = None) -> int:
         per_probe += args.verify_timeout
     worst_seconds = math.ceil(probes_total / workers) * per_probe
     print("=" * 64)
-    print("Сканер открытых IP-адресов")
+    print("Open IP Address Scanner")
     print("=" * 64)
-    print(f"Диапазоны: {input_path}")
-    print(f"Уникальных IP: {_fmt_int(host_count)} (интервалов: {len(parsed.intervals)})")
-    print(f"Порты: {ports_label} — {_ports_preview(ports)}")
-    print(f"Таймаут TCP: {args.timeout:g} с | повторов: {args.retries} | потоков: {workers}")
+    print(f"Ranges: {input_path}")
+    print(f"Unique IPs: {_fmt_int(host_count)} (intervals: {len(parsed.intervals)})")
+    print(f"Ports: {ports_label} - {_ports_preview(ports)}")
+    print(f"TCP timeout: {args.timeout:g} s | retries: {args.retries} | workers: {workers}")
     if args.verify == "connect":
-        print("Подтверждение: только TCP-рукопожатие (быстрый режим, возможны ложные срабатывания)")
+        print("Verification: TCP handshake only (fast mode, false positives possible)")
     else:
-        print(f"Подтверждение: ответ сервиса (HTTP/TLS/баннер), таймаут {args.verify_timeout:g} с")
-    print(f"Всего проверок: {_fmt_int(probes_total)}")
+        print(f"Verification: service response (HTTP/TLS/banner), timeout {args.verify_timeout:g} s")
+    print(f"Total probes: {_fmt_int(probes_total)}")
     if probes_total > 2_000_000:
-        print("Внимание: объём проверок очень большой — сканирование может занять много времени.")
-    print(f"Оценка худшего случая (если никто не отвечает): ~{format_duration(worst_seconds)}")
+        print("Warning: the scan volume is very large - scanning may take a long time.")
+    print(f"Worst-case estimate (if nobody responds): ~{format_duration(worst_seconds)}")
     if output_format == "ip-port":
-        print(f"Результат (IP:порт): {output_path}")
+        print(f"Result (IP:port): {output_path}")
     else:
-        print(f"Открытые IP: {output_path}")
+        print(f"Open IPs: {output_path}")
     if details_sink is not None:
-        print(f"Открытые порты: {details_path}")
-    print("Сканирование... (Ctrl+C — остановить, найденное сохранится)", flush=True)
+        print(f"Open ports: {details_path}")
+    print("Scanning... (Ctrl+C to stop; findings are saved as they arrive)", flush=True)
 
     def on_open(ip: str, port: int, is_new_host: bool) -> None:
         if output_format == "ip-port":
@@ -1296,7 +1296,7 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         interrupted = True
         elapsed = time.monotonic() - scan_started
-        print("\nПрервано пользователем — сохраняю найденное...")
+        print("\nInterrupted by user - saving findings...")
     finally:
         output_sink.flush()
         if details_sink is not None:
@@ -1306,55 +1306,55 @@ def main(argv: list[str] | None = None) -> int:
     try:
         _rewrite_results(output_path, output_details_path, state.open_hosts, output_format)
     except OSError as exc:
-        print(f"Ошибка записи результатов: {exc}", file=sys.stderr)
+        print(f"Error writing results: {exc}", file=sys.stderr)
         exit_code = 1
 
     open_hosts = sorted(state.open_hosts, key=ip_sort_key)
     print()
     if interrupted:
-        print("Сканирование остановлено досрочно — результаты неполные.")
+        print("Scan stopped early - results are incomplete.")
     print(
-        f"Обработано IP: {_fmt_int(state.host_checked)} из {_fmt_int(host_count)} | "
-        f"открыто IP: {_fmt_int(len(open_hosts))} | закрыто IP: {_fmt_int(state.closed_hosts)}"
+        f"IPs processed: {_fmt_int(state.host_checked)} of {_fmt_int(host_count)} | "
+        f"open IPs: {_fmt_int(len(open_hosts))} | closed IPs: {_fmt_int(state.closed_hosts)}"
     )
     print(
-        f"Выполнено проверок: {_fmt_int(state.done)} из {_fmt_int(probes_total)} | "
-        f"открытых пар IP:порт: {_fmt_int(state.open_ports)}"
+        f"Probes completed: {_fmt_int(state.done)} of {_fmt_int(probes_total)} | "
+        f"open IP:port pairs: {_fmt_int(state.open_ports)}"
     )
     print(
-        f"Закрыто портов (RST): {_fmt_int(state.refused)} | "
-        f"таймаутов: {_fmt_int(state.timeouts)} | "
-        f"не подтверждено (нет ответа сервиса): {_fmt_int(state.unverified)} | "
-        f"ошибок: {_fmt_int(state.errors)} | пропущено: {_fmt_int(state.skipped)}"
+        f"Closed ports (RST): {_fmt_int(state.refused)} | "
+        f"timeouts: {_fmt_int(state.timeouts)} | "
+        f"unverified (no service response): {_fmt_int(state.unverified)} | "
+        f"errors: {_fmt_int(state.errors)} | skipped: {_fmt_int(state.skipped)}"
     )
     if elapsed > 0:
         speed = int(round(state.done / elapsed))
-        print(f"Время: {format_duration(elapsed)} ({_fmt_int(speed)} проверок/с)")
+        print(f"Time: {format_duration(elapsed)} ({_fmt_int(speed)} probes/s)")
     if state.unverified and args.verify == "auto":
         print(
-            "Совет: «не подтверждено» — TCP-рукопожатие прошло, но сервис не ответил. "
-            "Это может быть межсетевой экран/прокси; при медленном сервисе увеличьте --verify-timeout."
+            "Tip: \"unverified\" means the TCP handshake succeeded, but the service did not respond. "
+            "This may be a firewall/proxy; for a slow service increase --verify-timeout."
         )
     if state.errors:
-        print("Совет: были ошибки подключения — уменьшите --concurrency или увеличьте --timeout.")
+        print("Tip: there were connection errors - decrease --concurrency or increase --timeout.")
 
     if open_hosts:
-        print("\nОткрытые IP (обнаруженные порты):")
+        print("\nOpen IPs (detected ports):")
         limit = 50
         for ip in open_hosts[:limit]:
             ports_text = ", ".join(str(port) for port in sorted(state.open_hosts[ip]))
             print(f"  {ip}  [{ports_text}]")
         if len(open_hosts) > limit:
-            print(f"  ... и ещё {_fmt_int(len(open_hosts) - limit)} (полный список — в файле)")
+            print(f"  ... and {_fmt_int(len(open_hosts) - limit)} more (full list is in the file)")
     else:
-        print("\nОткрытых IP не найдено.")
+        print("\nNo open IPs found.")
 
     if output_format == "ip-port":
-        print(f"\nГотово. Результат (IP:порт): {output_path}")
+        print(f"\nDone. Result (IP:port): {output_path}")
     else:
-        print(f"\nГотово. Результат: {output_path}")
+        print(f"\nDone. Result: {output_path}")
     if details_sink is not None:
-        print(f"Порты: {details_path}")
+        print(f"Ports: {details_path}")
     _pause_at_end(args)
     if interrupted:
         exit_code = 130
@@ -1362,11 +1362,11 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def run_gui() -> int:
-    """Запустить окно с интерфейсом (реализация в ips_gui.py)."""
+    """Launch the GUI window (implemented in ips_gui.py)."""
     try:
         from ips_gui import gui_main
     except Exception as exc:
-        print(f"Ошибка: не удалось загрузить интерфейс: {exc}", file=sys.stderr)
+        print(f"Error: failed to load the GUI: {exc}", file=sys.stderr)
         return 1
     return gui_main(sys.modules[__name__])
 
