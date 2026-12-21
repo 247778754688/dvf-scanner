@@ -6,6 +6,22 @@ Running without arguments opens a GUI window with progress by IP, counters for o
 
 ## Files in the folder
 
+### Installation & quick start
+
+1. **From source** (no build step): double‑click `ips_scanner.exe`, or run the script:
+   ```bash
+   python ips_scanner.py --input ip_ranges.txt --output out.txt --format ip
+   ```
+2. **Build the standalone exe** (optional, PyInstaller 6.22):
+   ```powershell
+   python -m pip install pyinstaller
+   python -m PyInstaller --onefile --windowed --name ips_scanner --hidden-import ips_gui --clean ips_scanner.py
+   Copy-Item dist\ips_scanner.exe .
+   ```
+3. **Linux / macOS**: the program runs on any platform where Python ≥3.11 and a graphical UI library exists. macOS needs Tkinter/Tk (e.g., `brew install tk`). Linux requires the `tk-dev` package and a pyinstaller target such as `x86_64-linux-musl`. The pure‑Python source makes building for these platforms trivial.
+
+## Files in the folder
+
 | File | Purpose |
 |---|---|
 | `ips_scanner.exe` | Ready-to-run Windows program (Python not required) |
