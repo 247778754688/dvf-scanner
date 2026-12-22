@@ -416,7 +416,7 @@ class ScannerApp:
             ("Unverified", self.var_unverified),
             ("Errors", self.var_errors),
             ("Skipped ports", self.var_skipped),
-            ("Speed", self.var_speed),
+            ("Speed (IP/s)", self.var_speed),
         )
         for index, (title, var) in enumerate(cards):
             row_no, col_no = divmod(index, 4)
@@ -516,15 +516,15 @@ class ScannerApp:
         except ValueError:
             raise core.ConfigError("invalid verification timeout") from None
         try:
-            concurrency = int(self.concurrency_var.get())
+            concurrency = int(self.concurrency_var.get().replace(" ", "").replace(",", "").replace("_", ""))
         except ValueError:
             raise core.ConfigError("invalid thread count") from None
         if not 0 < timeout <= 60:
             raise core.ConfigError("TCP timeout must be within (0; 60] seconds")
         if not 0.2 <= verify_timeout <= 15:
             raise core.ConfigError("verification timeout must be within 0.2–15 seconds")
-        if not 1 <= concurrency <= 5000:
-            raise core.ConfigError("thread count must be between 1 and 5000")
+        if concurrency < 1:
+            raise core.ConfigError("thread count must be at least 1 (no upper limit)")
         verify = VERIFY_BY_LABEL.get(self.verify_var.get(), "auto")
         all_ports = bool(self.all_ports_var.get())
         if all_ports:
@@ -592,7 +592,7 @@ class ScannerApp:
         ):
             var.set("0")
         self.var_probes.set(f"0 / {fmt_count(total_probes)}")
-        self.var_speed.set("0 probes/s")
+        self.var_speed.set("0 IP/s")
         self.time_var.set("Elapsed: 00:00   |   Remaining: ~00:00")
         self.progress_var.set(0.0)
         for item in self.tree.get_children():
@@ -957,7 +957,7 @@ class ScannerApp:
         self.var_unverified.set(fmt(snap["unverified"]))
         self.var_errors.set(fmt(snap["errors"]))
         self.var_skipped.set(fmt(snap["skipped"]))
-        self.var_speed.set(f"{fmt(int(round(snap['probe_rate'])))} probes/s")
+        self.var_speed.set(f"{core.format_rate(snap['host_rate'])} IP/s")
         self.progress_var.set(min(100.0, snap["percent"]))
         self.progress_title_var.set(
             f"IPs processed: {fmt(snap['hosts_checked'])} of {fmt(snap['total_hosts'])} "
@@ -1010,7 +1010,8 @@ class ScannerApp:
             f"Summary: IPs processed {fmt(snap['hosts_checked'])} of {fmt(snap['total_hosts'])}; "
             f"open IPs {fmt(snap['open_hosts'])}; closed IPs {fmt(snap['closed_hosts'])}; "
             f"open IP:port pairs {fmt(snap['open_ports'])}; "
-            f"time {core.format_duration(snap['elapsed'])}"
+            f"time {core.format_duration(snap['elapsed'])} "
+            f"({core.format_rate(snap['host_rate'])} IP/s)"
         )
         if interrupted:
             self._add_log("Scan stopped — results are incomplete; everything found has been saved.")

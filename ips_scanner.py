@@ -821,7 +821,8 @@ async def _progress_reporter(
             f"Progress: {snap['percent']:5.1f}% | IP {_fmt_int(snap['hosts_checked'])}/"
             f"{_fmt_int(snap['total_hosts'])} (open {_fmt_int(snap['open_hosts'])}, "
             f"closed {_fmt_int(snap['closed_hosts'])}) | probes {_fmt_int(snap['done'])}/"
-            f"{_fmt_int(snap['total_probes'])} | elapsed {format_duration(snap['elapsed'])} | "
+            f"{_fmt_int(snap['total_probes'])} | {format_rate(snap['host_rate'])} IP/s | "
+            f"elapsed {format_duration(snap['elapsed'])} | "
             f"left ~{format_duration(snap['eta'])}"
         )
         if tty:
@@ -1017,7 +1018,7 @@ def build_parser() -> argparse.ArgumentParser:
         "-c", "--concurrency",
         type=int,
         default=DEFAULT_CONCURRENCY,
-        help=f"concurrent connections (default {DEFAULT_CONCURRENCY})",
+        help=f"concurrent connections, any integer >= 1 (default {DEFAULT_CONCURRENCY})",
     )
     parser.add_argument(
         "-r", "--retries",
@@ -1159,6 +1160,17 @@ def _fmt_int(value: int) -> str:
     return f"{value:,}".replace(",", " ")
 
 
+def format_rate(rate: float) -> str:
+    """Format a per-second rate: whole numbers when large, decimals when small."""
+    if rate <= 0:
+        return "0"
+    if rate >= 100:
+        return _fmt_int(int(round(rate)))
+    if rate >= 1:
+        return f"{rate:.1f}"
+    return f"{rate:.2f}"
+
+
 def _ports_preview(ports: list[int]) -> str:
     if len(ports) <= 12:
         return ", ".join(map(str, ports))
@@ -1173,8 +1185,8 @@ def _parse_and_validate(
     ports, ports_label = resolve_ports(args.preset, args.ports)
     if not 0 < args.timeout <= 60:
         raise ConfigError("timeout must be within (0; 60] seconds")
-    if not 1 <= args.concurrency <= 5000:
-        raise ConfigError("concurrent connections must be between 1 and 5000")
+    if args.concurrency < 1:
+        raise ConfigError("concurrent connections must be at least 1")
     if not 0 <= args.retries <= 10:
         raise ConfigError("retries must be between 0 and 10")
     if not 0.2 <= args.verify_timeout <= 15:
@@ -1328,8 +1340,12 @@ def main(argv: list[str] | None = None) -> int:
         f"errors: {_fmt_int(state.errors)} | skipped: {_fmt_int(state.skipped)}"
     )
     if elapsed > 0:
-        speed = int(round(state.done / elapsed))
-        print(f"Time: {format_duration(elapsed)} ({_fmt_int(speed)} probes/s)")
+        host_speed = state.host_checked / elapsed
+        probe_speed = int(round(state.done / elapsed))
+        print(
+            f"Time: {format_duration(elapsed)} "
+            f"({format_rate(host_speed)} IP/s, {_fmt_int(probe_speed)} probes/s)"
+        )
     if state.unverified and args.verify == "auto":
         print(
             "Tip: \"unverified\" means the TCP handshake succeeded, but the service did not respond. "

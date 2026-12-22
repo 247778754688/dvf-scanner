@@ -96,7 +96,7 @@ Result files are cleared at the start of **every** scan and filled again from sc
   - `IP (open_ips.txt)` — only addresses are written to `open_ips.txt`, one per line; `open_ips_ports.txt` stays empty;
   - `IP:port (open_ips_ports.txt)` — `open_ips_ports.txt` receives lines like `1.1.1.1:443` (IPv6 — `[2001:db8::1]:443`), `open_ips.txt` stays empty;
   - `Both files` — `open_ips.txt` with addresses and `open_ips_ports.txt` with `IP:port` pairs.
-- **TCP timeout, s**, **Verification timeout, s**, **Threads** — the same parameters as `-t`, `--verify-timeout`, `-c` in the console.
+- **TCP timeout, s**, **Verification timeout, s**, **Threads** — the same parameters as `-t`, `--verify-timeout`, `-c` in the console. Threads can be any integer ≥ 1 with no upper limit (very large values are limited only by the OS and network).
 - **Probe all ports on every IP (slower)** — disables early exit (analog of `--all-ports`): all ports are checked on all addresses instead of stopping at the first open one.
 
 During a scan the window shows:
@@ -112,7 +112,7 @@ During a scan the window shows:
 - **Timeouts** — ports that did not respond within the allotted time;
 - **Unverified** — TCP connection was established, but the service did not respond (a proxy/firewall may be present);
 - **Errors**, **Skipped ports** (skipped because of early exit after an IP was confirmed open);
-- **Speed**, **Elapsed**, **Remaining** (estimated from the current IP processing rate).
+- **Speed (IP/s)** — how many IPs are fully processed per second (the CLI shows `IP/s` and `probes/s`), **Elapsed**, **Remaining** (estimated from the current IP processing rate).
 
 At the bottom right there is an "Open IPs" table (address and its confirmed ports, updated live) and a message log. The "Stop" button interrupts the scan while keeping what has been found; starting a new scan clears the result files again. Settings are saved to `scanner_ui.json` next to the exe and restored on the next launch.
 
@@ -209,7 +209,7 @@ Run from `cmd`/PowerShell:
 | `-p, --ports LIST` | — | custom port list: `22,80,443,8000-8010` (incompatible with `--preset`) |
 | `-t, --timeout SEC` | `1.2` | TCP connection timeout |
 | `--verify-timeout SEC` | `1.5` | how long to wait for the service response |
-| `-c, --concurrency N` | `800` | number of simultaneous connections (1–5000) |
+| `-c, --concurrency N` | `800` | number of simultaneous connections (any integer ≥ 1, no upper limit) |
 | `-r, --retries N` | `1` | retries on TCP connection timeout (0–10) |
 | `--verify auto\|connect` | `auto` | verify the service response or trust TCP only |
 | `--all-ports` | off | do not stop at the first open port: check every port on every IP (slower) |
