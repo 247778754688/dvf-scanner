@@ -13,8 +13,8 @@ Open the [Releases](https://github.com/247778754688/dvf-scanner/releases/latest)
 | File | What is inside |
 |---|---|
 | `ips_scanner.exe` | Standalone 64-bit Windows program (Python is not required) |
-| `dvf-scanner-v1.0.0.zip` | ZIP archive: the exe, Python source files, `ip_ranges.txt` and `README.md` |
-| `dvf-scanner-v1.0.0.rar` | The same package in a RAR archive |
+| `dvf-scanner-v1.1.0.zip` | ZIP archive: the exe, Python source files, `ip_ranges.txt` and `README.md` |
+| `dvf-scanner-v1.1.0.rar` | The same package in a RAR archive |
 
 Unpack the ZIP/RAR archive into any folder and double-click `ips_scanner.exe`.
 
