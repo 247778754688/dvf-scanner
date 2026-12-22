@@ -4,21 +4,54 @@ A fast asynchronous scanner: it takes a list of IP ranges, checks the addresses 
 
 Running without arguments opens a GUI window with progress by IP, counters for open/closed addresses and a choice of output format (`IP` only or `IP:port`).
 
-## Files in the folder
+## Installation
 
-### Installation & quick start
+### Option 1 — Download a ready build (Releases)
 
-1. **From source** (no build step): double‑click `ips_scanner.exe`, or run the script:
+Open the [Releases](https://github.com/247778754688/dvf-scanner/releases/latest) page and download whichever format is more convenient:
+
+| File | What is inside |
+|---|---|
+| `ips_scanner.exe` | Standalone 64-bit Windows program (Python is not required) |
+| `dvf-scanner-v1.0.0.zip` | ZIP archive: the exe, Python source files, `ip_ranges.txt` and `README.md` |
+| `dvf-scanner-v1.0.0.rar` | The same package in a RAR archive |
+
+Unpack the ZIP/RAR archive into any folder and double-click `ips_scanner.exe`.
+
+### Option 2 — Install from source using `git clone`
+
+You need [Git](https://git-scm.com/downloads) and, to run the `.py` files, Python 3.11 or newer.
+
+1. Clone the repository:
    ```bash
-   python ips_scanner.py --input ip_ranges.txt --output out.txt --format ip
+   git clone https://github.com/247778754688/dvf-scanner.git
    ```
-2. **Build the standalone exe** (optional, PyInstaller 6.22):
-   ```powershell
-   python -m pip install pyinstaller
-   python -m PyInstaller --onefile --windowed --name ips_scanner --hidden-import ips_gui --clean ips_scanner.py
-   Copy-Item dist\ips_scanner.exe .
+2. Go to the project folder:
+   ```bash
+   cd dvf-scanner
    ```
-3. **Linux / macOS**: the program runs on any platform where Python ≥3.11 and a graphical UI library exists. macOS needs Tkinter/Tk (e.g., `brew install tk`). Linux requires the `tk-dev` package and a pyinstaller target such as `x86_64-linux-musl`. The pure‑Python source makes building for these platforms trivial.
+3. Run the program:
+   - double-click `ips_scanner.exe` in the folder (Windows, no build step), or
+   - run the script directly (any OS):
+     ```bash
+     python ips_scanner.py --input ip_ranges.txt --output out.txt --format ip
+     ```
+4. To get future updates later, pull the latest changes:
+   ```bash
+   git pull
+   ```
+
+### Option 3 — Build the standalone exe yourself (optional, PyInstaller 6.22)
+
+```powershell
+python -m pip install pyinstaller
+python -m PyInstaller --onefile --windowed --name ips_scanner --hidden-import ips_gui --clean ips_scanner.py
+Copy-Item dist\ips_scanner.exe .
+```
+
+### Linux / macOS
+
+The program runs on any platform where Python ≥3.11 and a graphical UI library exists. macOS needs Tkinter/Tk (e.g., `brew install tk`). Linux requires the `tk-dev` package and a pyinstaller target such as `x86_64-linux-musl`. The pure‑Python source makes building for these platforms trivial.
 
 ## Files in the folder
 
