@@ -45,7 +45,7 @@ You need [Git](https://git-scm.com/downloads) and, to run the `.py` files, Pytho
 
 ```powershell
 python -m pip install pyinstaller
-python -m PyInstaller --onefile --windowed --name ips_scanner --hidden-import ips_gui --clean ips_scanner.py
+python -m PyInstaller --onefile --windowed --name ips_scanner --icon ips_scanner.ico --add-data "ips_scanner.ico;." --hidden-import ips_gui --clean ips_scanner.py
 Copy-Item dist\ips_scanner.exe .
 ```
 
@@ -60,6 +60,7 @@ The program runs on any platform where Python ≥3.11 and a graphical UI library
 | `ips_scanner.exe` | Ready-to-run Windows program (Python not required) |
 | `ips_scanner.py` | Scanner source code (Python 3.11+ standard library only) |
 | `ips_gui.py` | GUI source code (tkinter) |
+| `ips_scanner.ico` | Application icon (window and exe) |
 | `ip_ranges.txt` | **Your list of IP ranges** — edit it before running |
 | `open_ips.txt` | **Result:** open IPs (or `IP:port` if that format is selected). Cleared on every run |
 | `open_ips_ports.txt` | Open `IP:port` pairs (in "both files" mode). Cleared on every run |
@@ -87,6 +88,7 @@ Result files are cleared at the start of **every** scan and filled again from sc
 
 ## GUI window
 
+- **Theme toggle** — the button in the top-right corner switches the interface between the black (dark) and white (light) theme; the chosen theme is saved to `scanner_ui.json` and restored on the next launch. The window icon and the exe icon use the monochrome reticle from `ips_scanner.ico`.
 - **IP range file** — path to the txt file (default: `ip_ranges.txt` next to the exe). Buttons "Browse..." and "Edit" (opens the file in Notepad).
 - **Ports** — preset `common`, `web`, `db`, `remote`, `all` or "custom port list" (for example, `22,80,443,8000-8010`).
 - **Verification** — "Reliable: verify service response" (default) or "Fast: TCP handshake only".
@@ -229,7 +231,7 @@ The `--input`, `--output` and `--details` paths must be different. Relative path
 
 ```powershell
 python -m pip install pyinstaller
-python -m PyInstaller --onefile --windowed --name ips_scanner --hidden-import ips_gui --clean ips_scanner.py
+python -m PyInstaller --onefile --windowed --name ips_scanner --icon ips_scanner.ico --add-data "ips_scanner.ico;." --hidden-import ips_gui --clean ips_scanner.py
 Copy-Item dist\ips_scanner.exe . -Force
 ```
 

@@ -32,6 +32,80 @@ VERIFY_LABELS = {
 VERIFY_BY_LABEL = {label: key for key, label in VERIFY_LABELS.items()}
 GUI_SETTINGS_FILE = "scanner_ui.json"
 
+# ---------------------------------------------------------------------------
+# Themes: one strict white and one strict black palette. Every colour used
+# by the interface is taken from here, so switching a theme is a single
+# style reconfiguration (see ScannerApp._apply_theme).
+# ---------------------------------------------------------------------------
+THEMES: dict[str, dict[str, str]] = {
+    "dark": {
+        # surfaces
+        "bg": "#0B0C0E",            # window background
+        "surface": "#121417",       # cards, log
+        "surface_alt": "#16191D",   # inputs, tree, combobox list
+        "border": "#2B3036",
+        "border_light": "#20242A",
+        # text
+        "fg": "#F2F3F5",
+        "fg_muted": "#8B919A",
+        "fg_disabled": "#4E545C",
+        "log_fg": "#D5D8DC",
+        # accents
+        "accent": "#F2F3F5",        # primary button / progress fill
+        "accent_active": "#D5D8DC",
+        "accent_fg": "#0B0C0E",
+        "focus": "#8B919A",
+        "disabled_bg": "#1A1D21",
+        "disabled_fg": "#5A6069",
+        "select_bg": "#E6E8EB",
+        "select_fg": "#0B0C0E",
+        "tree_odd": "#14171A",
+        "tree_heading": "#1A1E22",
+        "heading_active": "#242930",
+        "scrollbar": "#343A41",
+        "scrollbar_active": "#4E555E",
+    },
+    "light": {
+        # surfaces
+        "bg": "#FFFFFF",
+        "surface": "#F7F8F9",
+        "surface_alt": "#FFFFFF",
+        "border": "#D5D8DC",
+        "border_light": "#E6E8EB",
+        # text
+        "fg": "#111316",
+        "fg_muted": "#6B7280",
+        "fg_disabled": "#A6ACB3",
+        "log_fg": "#1F2328",
+        # accents
+        "accent": "#111316",
+        "accent_active": "#2B3036",
+        "accent_fg": "#FFFFFF",
+        "focus": "#6B7280",
+        "disabled_bg": "#EDEFF1",
+        "disabled_fg": "#9AA0A7",
+        "select_bg": "#111316",
+        "select_fg": "#FFFFFF",
+        "tree_odd": "#F3F4F6",
+        "tree_heading": "#F0F1F3",
+        "heading_active": "#E3E6E9",
+        "scrollbar": "#C7CBD1",
+        "scrollbar_active": "#9AA0A7",
+    },
+}
+THEME_ORDER = ("dark", "light")
+# Button caption shows the theme it switches TO (keyed by the current theme).
+THEME_BUTTON_TEXT = {
+    "dark": "☀  Light theme",
+    "light": "☾  Dark theme",
+}
+THEME_BUTTON_TIP = {
+    "dark": "Switch to the light (white) theme",
+    "light": "Switch to the dark (black) theme",
+}
+FONT = "Segoe UI"
+FONT_MONO = "Consolas"
+
 
 def load_ui_settings(core) -> dict:
     path = core.app_dir() / GUI_SETTINGS_FILE
@@ -51,6 +125,33 @@ def save_ui_settings(core, data: dict) -> None:
         pass
 
 
+def _icon_candidates() -> list[Path]:
+    """Locations of the window icon: bundled (frozen exe) and next to the script."""
+    candidates: list[Path] = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "ips_scanner.ico")
+    candidates.append(Path(__file__).resolve().parent / "ips_scanner.ico")
+    return candidates
+
+
+def set_window_icon(root: tk.Tk) -> None:
+    for path in _icon_candidates():
+        if not path.is_file():
+            continue
+        try:
+            root.iconbitmap(default=str(path))
+            return
+        except tk.TclError:
+            try:
+                image = tk.PhotoImage(file=str(path))
+                root.iconphoto(True, image)
+                root._icon_image = image  # type: ignore[attr-defined]
+                return
+            except Exception:
+                continue
+
+
 def gui_main(core) -> int:
     try:
         if os.name == "nt" and getattr(sys, "frozen", False) and core._launched_by_double_click():
@@ -65,6 +166,7 @@ def gui_main(core) -> int:
         print(f"Failed to open the interface window: {exc}", file=sys.stderr)
         return 1
     app = ScannerApp(core, root, load_ui_settings(core))
+    set_window_icon(root)
     root.mainloop()
     return 0
 
@@ -87,11 +189,19 @@ class ScannerApp:
         self.tree_items: dict[str, str] = {}
         self.host_ports: dict[str, set[int]] = {}
         self.lock_widgets: list[tuple[tk.Widget, str]] = []
+        self.theme = self._initial_theme(settings)
         self._build_vars(settings)
+        self._setup_style()
         self._build_ui()
+        self._apply_theme()
         self._update_ports_state()
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
         self.root.after(100, self._poll_queue)
+
+    @staticmethod
+    def _initial_theme(settings: dict) -> str:
+        theme = str(settings.get("theme", "dark"))
+        return theme if theme in THEMES else "dark"
 
     def _build_vars(self, settings: dict) -> None:
         tk = globals()["tk"]
@@ -125,24 +235,54 @@ class ScannerApp:
         self.time_var = tk.StringVar(value="Elapsed: 00:00   |   Remaining: ~00:00")
         self.status_var = tk.StringVar(value="Ready to start")
 
+    def _setup_style(self) -> None:
+        """Pick the ttk base theme and set fonts/spacing; colours live in _apply_theme."""
+        style = ttk.Style(self.root)
+        try:
+            style.theme_use("clam")
+        except tk.TclError:
+            pass
+        style.configure("Title.TLabel", font=(FONT, 15, "bold"))
+        style.configure("Subtitle.TLabel", font=(FONT, 9))
+        style.configure("Big.TLabel", font=(FONT_MONO, 10, "bold"))
+        style.configure("Value.TLabel", font=(FONT_MONO, 13, "bold"))
+        style.configure("Name.TLabel", font=(FONT, 8))
+        style.configure("CardName.TLabel", font=(FONT, 8))
+        style.configure("CardValue.TLabel", font=(FONT_MONO, 12, "bold"))
+        style.configure("MonoMuted.TLabel", font=(FONT_MONO, 9))
+        style.configure("Start.TButton", font=(FONT, 9, "bold"), padding=(18, 7))
+        style.configure("Treeview", rowheight=25, font=(FONT, 9))
+        style.configure("Treeview.Heading", font=(FONT, 9, "bold"))
+        style.configure("TCombobox", arrowsize=14)
+        style.configure("TScrollbar", arrowsize=13)
+        self.style = style
+
     def _build_ui(self) -> None:
         root = self.root
         root.title("Open IP Address Scanner")
-        root.geometry("980x760")
-        root.minsize(860, 660)
-        style = ttk.Style(root)
-        try:
-            style.theme_use("vista")
-        except Exception:
-            pass
-        style.configure("Big.TLabel", font=("Segoe UI", 11, "bold"))
-        style.configure("Value.TLabel", font=("Segoe UI", 13, "bold"))
-        style.configure("Name.TLabel", foreground="#555555")
-        style.configure("Start.TButton", font=("Segoe UI", 10, "bold"))
+        root.geometry("1040x960")
+        root.minsize(900, 820)
         main = ttk.Frame(root, padding=10)
         main.pack(fill="both", expand=True)
 
-        frm_in = ttk.LabelFrame(main, text=" IP range file ", padding=6)
+        header = ttk.Frame(main)
+        header.pack(fill="x", pady=(0, 8))
+        brand = ttk.Frame(header)
+        brand.pack(side="left")
+        ttk.Label(brand, text="OPEN IP ADDRESS SCANNER", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(
+            brand,
+            text="Asynchronous TCP port scanner with service verification",
+            style="Subtitle.TLabel",
+        ).pack(anchor="w", pady=(1, 0))
+        self.theme_btn = ttk.Button(
+            header, text=THEME_BUTTON_TEXT[self.theme], width=15,
+            command=self._toggle_theme,
+        )
+        self.theme_btn.pack(side="right", anchor="n")
+        ttk.Separator(main, orient="horizontal").pack(fill="x", pady=(0, 8))
+
+        frm_in = ttk.LabelFrame(main, text=" IP RANGE FILE ", padding=(10, 8))
         frm_in.pack(fill="x")
         row = ttk.Frame(frm_in)
         row.pack(fill="x")
@@ -165,8 +305,8 @@ class ScannerApp:
         ):
             self.lock_widgets.append((widget, normal))
 
-        frm_set = ttk.LabelFrame(main, text=" Settings ", padding=6)
-        frm_set.pack(fill="x", pady=(8, 0))
+        frm_set = ttk.LabelFrame(main, text=" SETTINGS ", padding=(10, 8))
+        frm_set.pack(fill="x", pady=(10, 0))
         frm_set.columnconfigure(1, weight=1)
         frm_set.columnconfigure(3, weight=1)
 
@@ -202,7 +342,7 @@ class ScannerApp:
         for value, text in (
             ("ip", "IP (open_ips.txt)"),
             ("ip-port", "IP:port (open_ips_ports.txt)"),
-            ("both", "Both files"),
+            ("both", "Both"),
         ):
             rb = ttk.Radiobutton(fmt_frame, text=text, value=value, variable=self.format_var)
             rb.pack(side="left", padx=(0, 8))
@@ -240,7 +380,7 @@ class ScannerApp:
             self.lock_widgets.append((widget, normal))
 
         frm_btn = ttk.Frame(main)
-        frm_btn.pack(fill="x", pady=(8, 0))
+        frm_btn.pack(fill="x", pady=(10, 0))
         self.start_btn = ttk.Button(
             frm_btn, text="▶  Start scan", style="Start.TButton", command=self.start_scan
         )
@@ -249,15 +389,17 @@ class ScannerApp:
             frm_btn, text="■  Stop", command=self.stop_scan, state="disabled"
         )
         self.stop_btn.pack(side="left", padx=(8, 0))
-        ttk.Label(frm_btn, textvariable=self.status_var).pack(side="left", padx=(14, 0))
+        ttk.Label(frm_btn, textvariable=self.status_var, style="MonoMuted.TLabel").pack(
+            side="right", padx=(0, 2)
+        )
 
-        frm_prog = ttk.LabelFrame(main, text=" Progress ", padding=6)
+        frm_prog = ttk.LabelFrame(main, text=" PROGRESS ", padding=(10, 8))
         frm_prog.pack(fill="x", pady=(8, 0))
         ttk.Label(frm_prog, textvariable=self.progress_title_var, style="Big.TLabel").pack(
             anchor="w"
         )
         self.progress_bar = ttk.Progressbar(frm_prog, variable=self.progress_var, maximum=100.0)
-        self.progress_bar.pack(fill="x", pady=(4, 8))
+        self.progress_bar.pack(fill="x", pady=(5, 8))
         stats = ttk.Frame(frm_prog)
         stats.pack(fill="x")
         for col in range(4):
@@ -278,16 +420,18 @@ class ScannerApp:
         )
         for index, (title, var) in enumerate(cards):
             row_no, col_no = divmod(index, 4)
-            card = ttk.Frame(stats, padding=(4, 3))
-            card.grid(row=row_no, column=col_no, sticky="ew", padx=2, pady=2)
-            ttk.Label(card, text=title, style="Name.TLabel").pack(anchor="w")
-            ttk.Label(card, textvariable=var, style="Value.TLabel").pack(anchor="w")
-        ttk.Label(frm_prog, textvariable=self.time_var).pack(anchor="w", pady=(4, 0))
+            card = ttk.Frame(stats, padding=(10, 5), style="Card.TFrame")
+            card.grid(row=row_no, column=col_no, sticky="ew", padx=(0 if col_no == 0 else 4, 0), pady=(0 if row_no == 0 else 4, 0))
+            ttk.Label(card, text=title.upper(), style="CardName.TLabel").pack(anchor="w")
+            ttk.Label(card, textvariable=var, style="CardValue.TLabel").pack(anchor="w")
+        ttk.Label(frm_prog, textvariable=self.time_var, style="MonoMuted.TLabel").pack(
+            anchor="w", pady=(6, 0)
+        )
 
-        frm_res = ttk.LabelFrame(main, text=" Open IPs ", padding=6)
+        frm_res = ttk.LabelFrame(main, text=" OPEN IPs ", padding=(10, 8))
         self.tree = ttk.Treeview(frm_res, columns=("ip", "ports"), show="headings", height=5)
-        self.tree.heading("ip", text="IP address")
-        self.tree.heading("ports", text="Open ports")
+        self.tree.heading("ip", text="IP ADDRESS", anchor="w")
+        self.tree.heading("ports", text="OPEN PORTS", anchor="w")
         self.tree.column("ip", width=220, anchor="w", stretch=False)
         self.tree.column("ports", width=420, anchor="w")
         tree_scroll = ttk.Scrollbar(frm_res, orient="vertical", command=self.tree.yview)
@@ -295,10 +439,10 @@ class ScannerApp:
         self.tree.pack(side="left", fill="both", expand=True)
         tree_scroll.pack(side="right", fill="y")
 
-        frm_log = ttk.LabelFrame(main, text=" Messages ", padding=4)
+        frm_log = ttk.LabelFrame(main, text=" MESSAGES ", padding=(10, 8))
         frm_log.pack(side="bottom", fill="x", pady=(8, 0))
         frm_res.pack(side="top", fill="both", expand=True, pady=(8, 0))
-        self.log_text = tk.Text(frm_log, height=4, wrap="word", state="disabled", relief="flat")
+        self.log_text = tk.Text(frm_log, height=3, wrap="word", state="disabled", relief="flat")
         log_scroll = ttk.Scrollbar(frm_log, orient="vertical", command=self.log_text.yview)
         self.log_text.configure(yscrollcommand=log_scroll.set)
         self.log_text.pack(side="left", fill="x", expand=True)
@@ -348,6 +492,7 @@ class ScannerApp:
             "concurrency": self.concurrency_var.get().strip(),
             "verify_timeout": self.verify_timeout_var.get().strip(),
             "all_ports": bool(self.all_ports_var.get()),
+            "theme": self.theme,
         }
 
     def _collect_settings(self) -> dict:
@@ -488,6 +633,186 @@ class ScannerApp:
         if not running:
             self._update_ports_state()
 
+    def _apply_theme(self, update_button: bool = True) -> None:
+        """Recolour the whole window for the current dark/light theme."""
+        t = THEMES[self.theme]
+        style = self.style
+        style.configure(
+            ".",
+            background=t["bg"], foreground=t["fg"], fieldbackground=t["surface_alt"],
+            bordercolor=t["border"], troughcolor=t["surface"], focuscolor=t["focus"],
+            selectbackground=t["select_bg"], selectforeground=t["select_fg"],
+            insertcolor=t["fg"],
+        )
+        for name in (
+            "TFrame", "TLabelframe", "TSizegrip", "TLabel",
+            "Title.TLabel", "Subtitle.TLabel", "Big.TLabel", "Value.TLabel",
+            "Name.TLabel", "MonoMuted.TLabel",
+        ):
+            style.configure(name, background=t["bg"], foreground=t["fg"])
+        style.configure("Subtitle.TLabel", foreground=t["fg_muted"])
+        style.configure("Name.TLabel", foreground=t["fg_muted"])
+        style.configure("MonoMuted.TLabel", foreground=t["fg_muted"])
+
+        # Section frames: hairline 1px border, quiet uppercase caption.
+        style.configure(
+            "TLabelframe", background=t["bg"], bordercolor=t["border"],
+            lightcolor=t["border"], darkcolor=t["border"], relief="solid", borderwidth=1,
+        )
+        style.configure(
+            "TLabelframe.Label", background=t["bg"], foreground=t["fg_muted"],
+            font=(FONT, 8, "bold"),
+        )
+        style.configure("TSeparator", background=t["border_light"])
+
+        # Stat cards: flat tiles with a hairline outline.
+        style.configure(
+            "Card.TFrame", background=t["surface"], relief="solid", borderwidth=1,
+            bordercolor=t["border_light"], lightcolor=t["border_light"],
+            darkcolor=t["border_light"],
+        )
+        style.configure("CardName.TLabel", background=t["surface"], foreground=t["fg_muted"])
+        style.configure("CardValue.TLabel", background=t["surface"], foreground=t["fg"])
+
+        # Buttons: flat secondary, solid primary (Start / theme toggle).
+        style.configure(
+            "TButton", background=t["surface_alt"], foreground=t["fg"],
+            bordercolor=t["border"], lightcolor=t["surface_alt"], darkcolor=t["surface_alt"],
+            focuscolor=t["focus"], padding=(12, 5), relief="solid",
+        )
+        style.map(
+            "TButton",
+            background=[("disabled", t["disabled_bg"]), ("pressed", t["heading_active"]),
+                        ("active", t["tree_heading"])],
+            foreground=[("disabled", t["disabled_fg"])],
+            bordercolor=[("focus", t["focus"])],
+            lightcolor=[("disabled", t["disabled_bg"]), ("pressed", t["heading_active"]),
+                        ("active", t["tree_heading"])],
+            darkcolor=[("disabled", t["disabled_bg"]), ("pressed", t["heading_active"]),
+                       ("active", t["tree_heading"])],
+        )
+        for name in ("Start.TButton",):
+            style.configure(
+                name, background=t["accent"], foreground=t["accent_fg"],
+                bordercolor=t["accent"], lightcolor=t["accent"], darkcolor=t["accent"],
+                focuscolor=t["accent_fg"], relief="solid",
+            )
+            style.map(
+                name,
+                background=[("disabled", t["disabled_bg"]), ("pressed", t["accent_active"]),
+                            ("active", t["accent_active"])],
+                foreground=[("disabled", t["disabled_fg"]), ("active", t["accent_fg"])],
+                lightcolor=[("disabled", t["disabled_bg"]), ("pressed", t["accent_active"]),
+                            ("active", t["accent_active"])],
+                darkcolor=[("disabled", t["disabled_bg"]), ("pressed", t["accent_active"]),
+                           ("active", t["accent_active"])],
+            )
+
+        # Inputs.
+        style.configure(
+            "TEntry", fieldbackground=t["surface_alt"], foreground=t["fg"],
+            bordercolor=t["border"], lightcolor=t["border"], darkcolor=t["border"],
+            insertcolor=t["fg"], padding=(6, 4), relief="flat",
+        )
+        style.map(
+            "TEntry",
+            fieldbackground=[("disabled", t["disabled_bg"]), ("readonly", t["surface"])],
+            foreground=[("disabled", t["disabled_fg"])],
+            bordercolor=[("focus", t["focus"])],
+            lightcolor=[("focus", t["focus"])],
+            darkcolor=[("focus", t["focus"])],
+        )
+        style.configure(
+            "TCombobox", fieldbackground=t["surface_alt"], background=t["surface_alt"],
+            foreground=t["fg"], arrowcolor=t["fg_muted"], bordercolor=t["border"],
+            lightcolor=t["border"], darkcolor=t["border"], padding=(6, 4),
+            selectbackground=t["surface_alt"], selectforeground=t["fg"],
+        )
+        style.map(
+            "TCombobox",
+            fieldbackground=[("readonly", t["surface_alt"]), ("disabled", t["disabled_bg"])],
+            foreground=[("readonly", t["fg"]), ("disabled", t["disabled_fg"])],
+            arrowcolor=[("disabled", t["disabled_fg"]), ("active", t["fg"])],
+            bordercolor=[("focus", t["focus"])],
+            lightcolor=[("focus", t["focus"])],
+            darkcolor=[("focus", t["focus"])],
+        )
+
+        # Check buttons / radio buttons.
+        for name in ("TCheckbutton", "TRadiobutton"):
+            style.configure(
+                name, background=t["bg"], foreground=t["fg"],
+                indicatorbackground=t["surface_alt"], indicatorforeground=t["fg"],
+                indicatorcolor=t["fg"], bordercolor=t["border"],
+                lightcolor=t["border"], darkcolor=t["border"], focuscolor=t["bg"],
+                padding=(0, 2),
+            )
+            style.map(
+                name,
+                background=[("active", t["bg"])],
+                foreground=[("disabled", t["disabled_fg"])],
+                indicatorbackground=[("selected", t["accent"]), ("disabled", t["disabled_bg"])],
+                indicatorforeground=[("selected", t["accent_fg"])],
+            )
+
+        # Result table.
+        style.configure(
+            "Treeview", background=t["surface_alt"], fieldbackground=t["surface_alt"],
+            foreground=t["fg"], bordercolor=t["border"], lightcolor=t["border"],
+            darkcolor=t["border"], rowheight=25,
+        )
+        style.map(
+            "Treeview",
+            background=[("selected", t["select_bg"])],
+            foreground=[("selected", t["select_fg"])],
+        )
+        style.configure(
+            "Treeview.Heading", background=t["tree_heading"], foreground=t["fg_muted"],
+            bordercolor=t["border"], lightcolor=t["tree_heading"], darkcolor=t["tree_heading"],
+            relief="flat", font=(FONT, 8, "bold"), padding=(6, 4),
+        )
+        style.map(
+            "Treeview.Heading",
+            background=[("active", t["heading_active"])],
+            foreground=[("active", t["fg"])],
+        )
+        self.tree.tag_configure("odd", background=t["tree_odd"])
+        self.tree.tag_configure("even", background=t["surface_alt"])
+
+        # Scrollbars: slim, no arrows clutter.
+        style.configure(
+            "TScrollbar", background=t["scrollbar"], troughcolor=t["surface"],
+            bordercolor=t["surface"], lightcolor=t["scrollbar"], darkcolor=t["scrollbar"],
+            arrowcolor=t["fg_muted"], gripcount=0, relief="flat",
+        )
+        style.map(
+            "TScrollbar",
+            background=[("active", t["scrollbar_active"]), ("pressed", t["scrollbar_active"])],
+        )
+
+        # Progress bar: thin solid line.
+        style.configure(
+            "Horizontal.TProgressbar", background=t["accent"], troughcolor=t["surface_alt"],
+            bordercolor=t["border"], lightcolor=t["accent"], darkcolor=t["accent"],
+            thickness=8,
+        )
+
+        self.root.configure(bg=t["bg"])
+        self.log_text.configure(
+            bg=t["surface"], fg=t["log_fg"], insertbackground=t["fg"],
+            selectbackground=t["select_bg"], selectforeground=t["select_fg"],
+            highlightthickness=1, highlightbackground=t["border_light"],
+            highlightcolor=t["focus"], font=(FONT_MONO, 9), padx=8, pady=6,
+            spacing1=1, spacing3=1,
+        )
+        # Dropdown lists of the comboboxes are classic Tk widgets.
+        self.root.option_add("*TCombobox*Listbox.background", t["surface_alt"])
+        self.root.option_add("*TCombobox*Listbox.foreground", t["fg"])
+        self.root.option_add("*TCombobox*Listbox.selectBackground", t["select_bg"])
+        self.root.option_add("*TCombobox*Listbox.selectForeground", t["select_fg"])
+        if update_button:
+            self.theme_btn.configure(text=THEME_BUTTON_TEXT[self.theme])
+
     def stop_scan(self) -> None:
         if not self.running or self.stop_requested:
             return
@@ -600,7 +925,8 @@ class ScannerApp:
                     ports.add(port)
                     ports_text = ", ".join(str(p) for p in sorted(ports))
                     if is_new_host and ip not in self.tree_items:
-                        iid = self.tree.insert("", "end", values=(ip, ports_text))
+                        tag = "odd" if len(self.tree_items) % 2 else "even"
+                        iid = self.tree.insert("", "end", values=(ip, ports_text), tags=(tag,))
                         self.tree_items[ip] = iid
                     else:
                         iid = self.tree_items.get(ip)
@@ -642,6 +968,12 @@ class ScannerApp:
             f"Remaining: ~{core.format_duration(snap['eta'])}"
         )
 
+    def _toggle_theme(self) -> None:
+        """Switch between the dark (black) and light (white) themes."""
+        self.theme = "light" if self.theme == "dark" else "dark"
+        self._apply_theme()
+        save_ui_settings(self.core, self._current_settings())
+
     def _reorder_tree(self, ips: list[str]) -> None:
         for item in self.tree.get_children():
             self.tree.delete(item)
@@ -649,7 +981,8 @@ class ScannerApp:
         for ip in ips:
             ports = self.host_ports.get(ip, set())
             ports_text = ", ".join(str(p) for p in sorted(ports))
-            self.tree_items[ip] = self.tree.insert("", "end", values=(ip, ports_text))
+            tag = "odd" if len(self.tree_items) % 2 else "even"
+            self.tree_items[ip] = self.tree.insert("", "end", values=(ip, ports_text), tags=(tag,))
 
     def _finish(self, snap: dict, interrupted: bool, error: str | None, ips: list[str]) -> None:
         core = self.core
