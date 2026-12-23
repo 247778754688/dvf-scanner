@@ -13,8 +13,7 @@ Open the [Releases](https://github.com/247778754688/dvf-scanner/releases/latest)
 | File | What is inside |
 |---|---|
 | `ips_scanner.exe` | Standalone 64-bit Windows program (Python is not required) |
-| `dvf-scanner-v1.1.0.zip` | ZIP archive: the exe, Python source files, `ip_ranges.txt` and `README.md` |
-| `dvf-scanner-v1.1.0.rar` | The same package in a RAR archive |
+| `dvf-scanner-v1.1.1.zip` | ZIP archive: the exe, Python source files, `ip_ranges.txt` and `README.md` |
 
 Unpack the ZIP/RAR archive into any folder and double-click `ips_scanner.exe`.
 
@@ -89,6 +88,7 @@ Result files are cleared at the start of **every** scan and filled again from sc
 ## GUI window
 
 - **Theme toggle** — the button in the top-right corner switches the interface between the black (dark) and white (light) theme; the chosen theme is saved to `scanner_ui.json` and restored on the next launch. The window icon and the exe icon use the monochrome reticle from `ips_scanner.ico`.
+- **Language toggle** — the **Русский / English** button next to the theme toggle switches all GUI labels, progress, statuses and messages between English and Russian; the choice is saved to `scanner_ui.json` and restored on the next launch.
 - **IP range file** — path to the txt file (default: `ip_ranges.txt` next to the exe). Buttons "Browse..." and "Edit" (opens the file in Notepad).
 - **Ports** — preset `common`, `web`, `db`, `remote`, `all` or "custom port list" (for example, `22,80,443,8000-8010`).
 - **Verification** — "Reliable: verify service response" (default) or "Fast: TCP handshake only".

@@ -103,6 +103,41 @@ THEME_BUTTON_TIP = {
     "dark": "Switch to the light (white) theme",
     "light": "Switch to the dark (black) theme",
 }
+LANGUAGE_TEXT = {"en": "Русский", "ru": "English"}
+TRANSLATIONS = {
+    "OPEN IP ADDRESS SCANNER": "СКАНЕР IP-АДРЕСОВ",
+    "Asynchronous TCP port scanner with service verification": "Асинхронный TCP-сканер с проверкой сервисов",
+    " IP RANGE FILE ": " ФАЙЛ ДИАПАЗОНОВ IP ", "Browse...": "Обзор...", "Edit": "Изменить",
+    " SETTINGS ": " НАСТРОЙКИ ", "Ports:": "Порты:", "Custom port list:": "Свои порты:",
+    "Verification:": "Проверка:", "Output format:": "Формат результата:",
+    "TCP timeout, s:": "Тайм-аут TCP, с:", "Verification timeout, s:": "Тайм-аут проверки, с:",
+    "Threads:": "Потоки:", "Probe all ports on every IP (slower)": "Проверять все порты каждого IP (медленнее)",
+    "▶  Start scan": "▶  Начать сканирование", "■  Stop": "■  Остановить", " PROGRESS ": " ПРОГРЕСС ",
+    "Total IPs in ranges": "Всего IP в диапазонах", "IPs processed": "Обработано IP",
+    "Open IPs": "Открытые IP", "Closed IPs": "Закрытые IP", "Port probes": "Проверки портов",
+    "Open IP:port pairs": "Открытые пары IP:порт", "Closed ports (RST)": "Закрытые порты (RST)",
+    "Timeouts": "Тайм-ауты", "Unverified": "Не подтверждено", "Errors": "Ошибки",
+    "Skipped ports": "Пропущенные порты", "Speed (IP/s)": "Скорость (IP/с)",
+    " OPEN IPs ": " ОТКРЫТЫЕ IP ", "IP ADDRESS": "IP-АДРЕС", "OPEN PORTS": "ОТКРЫТЫЕ ПОРТЫ",
+    " MESSAGES ": " СООБЩЕНИЯ ", "Both": "Оба файла",
+    "Reliable: verify service response": "Надёжно: проверить ответ сервиса",
+    "Fast: TCP handshake only": "Быстро: только TCP-подключение",
+    "Ready to start": "Готов к запуску", "Scanning...": "Сканирование...", "Stopping...": "Остановка...",
+    "Done": "Готово", "Stopped": "Остановлено", "Error": "Ошибка",
+    "Scan completed": "Сканирование завершено", "Scan stopped": "Сканирование остановлено",
+    "Formats: 192.168.1.0/24, 10.0.0.1-10.0.0.50, 8.8.8.8, 192.168.1.10-50; separate multiple entries with a comma or space; comments start with #": "Форматы: 192.168.1.0/24, 10.0.0.1-10.0.0.50, 8.8.8.8, 192.168.1.10-50; несколько записей разделяйте запятой или пробелом; комментарии начинаются с #",
+    "common — 35 common ports": "common — 35 обычных портов",
+    "web — web (80, 443, 8080, 8443, ...)": "web — веб (80, 443, 8080, 8443, ...)",
+    "db — databases": "db — базы данных",
+    "remote — remote access (22, 3389, ...)": "remote — удалённый доступ (22, 3389, ...)",
+    "all — all ports 1–65535": "all — все порты 1–65535",
+    "custom port list": "свой список портов",
+    "IP (open_ips.txt)": "IP (open_ips.txt)", "IP:port (open_ips_ports.txt)": "IP:порт (open_ips_ports.txt)",
+    "IPs processed: 0 of 0 (0.0%)": "Обработано IP: 0 из 0 (0.0%)",
+    "Elapsed: 00:00   |   Remaining: ~00:00": "Прошло: 00:00   |   Осталось: ~00:00",
+}
+TRANSLATIONS_REVERSE = {value: key for key, value in TRANSLATIONS.items()}
+TRANSLATIONS_LOWER = {key.lower(): value for key, value in TRANSLATIONS.items()}
 FONT = "Segoe UI"
 FONT_MONO = "Consolas"
 
@@ -190,9 +225,13 @@ class ScannerApp:
         self.host_ports: dict[str, set[int]] = {}
         self.lock_widgets: list[tuple[tk.Widget, str]] = []
         self.theme = self._initial_theme(settings)
+        self.language = settings.get("language", "en")
+        if self.language not in LANGUAGE_TEXT:
+            self.language = "en"
         self._build_vars(settings)
         self._setup_style()
         self._build_ui()
+        self._apply_language()
         self._apply_theme()
         self._update_ports_state()
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -234,6 +273,11 @@ class ScannerApp:
         self.progress_title_var = tk.StringVar(value="IPs processed: 0 of 0 (0.0%)")
         self.time_var = tk.StringVar(value="Elapsed: 00:00   |   Remaining: ~00:00")
         self.status_var = tk.StringVar(value="Ready to start")
+        if self.language == "ru":
+            self.progress_title_var.set("Обработано IP: 0 из 0 (0.0%)")
+            self.time_var.set("Прошло: 00:00   |   Осталось: ~00:00")
+            self.status_var.set("Готов к запуску")
+        self._last_snap: dict | None = None
 
     def _setup_style(self) -> None:
         """Pick the ttk base theme and set fonts/spacing; colours live in _apply_theme."""
@@ -275,6 +319,11 @@ class ScannerApp:
             text="Asynchronous TCP port scanner with service verification",
             style="Subtitle.TLabel",
         ).pack(anchor="w", pady=(1, 0))
+        self.lang_btn = ttk.Button(
+            header, text=LANGUAGE_TEXT[self.language], width=10,
+            command=self._toggle_language,
+        )
+        self.lang_btn.pack(side="right", anchor="n", padx=(6, 0))
         self.theme_btn = ttk.Button(
             header, text=THEME_BUTTON_TEXT[self.theme], width=15,
             command=self._toggle_theme,
@@ -451,7 +500,7 @@ class ScannerApp:
     def _update_ports_state(self) -> None:
         if self.running:
             return
-        is_custom = PRESET_BY_LABEL.get(self.preset_var.get()) == "custom"
+        is_custom = self._preset_key(self.preset_var.get()) == "custom"
         self.ports_entry.configure(state="normal" if is_custom else "disabled")
 
     def _add_log(self, text: str) -> None:
@@ -484,16 +533,96 @@ class ScannerApp:
     def _current_settings(self) -> dict:
         return {
             "input": self.input_var.get().strip(),
-            "preset": PRESET_BY_LABEL.get(self.preset_var.get(), "common"),
+            "preset": self._preset_key(self.preset_var.get()),
             "ports": self.ports_var.get().strip(),
-            "verify": VERIFY_BY_LABEL.get(self.verify_var.get(), "auto"),
+            "verify": self._verify_key(self.verify_var.get()),
             "format": self.format_var.get(),
             "timeout": self.timeout_var.get().strip(),
             "concurrency": self.concurrency_var.get().strip(),
             "verify_timeout": self.verify_timeout_var.get().strip(),
             "all_ports": bool(self.all_ports_var.get()),
             "theme": self.theme,
+            "language": self.language,
         }
+
+    def tr(self, text: str) -> str:
+        return TRANSLATIONS.get(text, text) if self.language == "ru" else text
+
+    def _preset_key(self, label: str) -> str:
+        for key, english in GUI_PRESETS:
+            if label in (english, TRANSLATIONS.get(english, english)):
+                return key
+        return "common"
+
+    def _verify_key(self, label: str) -> str:
+        for key, english in VERIFY_LABELS.items():
+            if label in (english, TRANSLATIONS.get(english, english)):
+                return key
+        return "auto"
+
+    def _apply_language(self) -> None:
+        if not hasattr(self, "lang_btn"):
+            return
+        self.lang_btn.configure(text=LANGUAGE_TEXT[self.language])
+        for widget in self.root.winfo_children():
+            self._translate_widget_tree(widget)
+        self.preset_combo.configure(values=[self.tr(label) for _, label in GUI_PRESETS])
+        preset_key = self._preset_key(self.preset_var.get())
+        self.preset_var.set(self.tr(dict(GUI_PRESETS)[preset_key]))
+        self.verify_combo.configure(values=[self.tr(v) for v in VERIFY_LABELS.values()])
+        verify_key = self._verify_key(self.verify_var.get())
+        self.verify_var.set(self.tr(VERIFY_LABELS[verify_key]))
+        self.status_var.set(self.tr(self.status_var.get()))
+        if self._last_snap is not None:
+            self._set_progress_texts(self._last_snap)
+
+    def _translate_widget_tree(self, widget: tk.Widget) -> None:
+        try:
+            text = widget.cget("text")
+        except (tk.TclError, TypeError):
+            text = None
+        if text:
+            source = TRANSLATIONS_REVERSE.get(text, text)
+            translated = self.tr(source)
+            if translated == text:
+                # Stat cards render headings in uppercase; match case-insensitively.
+                translated = TRANSLATIONS_LOWER.get(text.lower(), text)
+                if translated == text and self.language == "en":
+                    for value, key in TRANSLATIONS_REVERSE.items():
+                        if value.lower() == text.lower():
+                            translated = key
+                            break
+            if translated != text:
+                try:
+                    widget.configure(text=translated)
+                except tk.TclError:
+                    pass
+        try:
+            for child in widget.winfo_children():
+                self._translate_widget_tree(child)
+        except tk.TclError:
+            pass
+
+    def _set_progress_texts(self, snap: dict) -> None:
+        core = self.core
+        fmt = core._fmt_int
+        percent = f"{snap['percent']:.1f}%"
+        if self.language == "ru":
+            self.progress_title_var.set(
+                f"Обработано IP: {fmt(snap['hosts_checked'])} из {fmt(snap['total_hosts'])} ({percent})"
+            )
+            self.time_var.set(
+                f"Прошло: {core.format_duration(snap['elapsed'])}   |   "
+                f"Осталось: ~{core.format_duration(snap['eta'])}"
+            )
+        else:
+            self.progress_title_var.set(
+                f"IPs processed: {fmt(snap['hosts_checked'])} of {fmt(snap['total_hosts'])} ({percent})"
+            )
+            self.time_var.set(
+                f"Elapsed: {core.format_duration(snap['elapsed'])}   |   "
+                f"Remaining: ~{core.format_duration(snap['eta'])}"
+            )
 
     def _collect_settings(self) -> dict:
         core = self.core
@@ -502,7 +631,7 @@ class ScannerApp:
         if not input_path.is_absolute():
             input_path = self.base_dir / input_path
         input_path = input_path.resolve()
-        preset = PRESET_BY_LABEL.get(self.preset_var.get(), "common")
+        preset = self._preset_key(self.preset_var.get())
         if preset == "custom":
             ports, ports_label = core.resolve_ports(None, self.ports_var.get().strip())
         else:
@@ -525,7 +654,7 @@ class ScannerApp:
             raise core.ConfigError("verification timeout must be within 0.2–15 seconds")
         if concurrency < 1:
             raise core.ConfigError("thread count must be at least 1 (no upper limit)")
-        verify = VERIFY_BY_LABEL.get(self.verify_var.get(), "auto")
+        verify = self._verify_key(self.verify_var.get())
         all_ports = bool(self.all_ports_var.get())
         if all_ports:
             ports = core.merge_ports(ports, list(range(1, 65536)))
@@ -572,10 +701,12 @@ class ScannerApp:
         self.running = True
         self.stop_requested = False
         self._set_running(True)
-        self.status_var.set("Scanning...")
-        self.progress_title_var.set(
-            f"IPs processed: 0 of {core._fmt_int(host_count)} (0.0%)"
+        self.status_var.set(self.tr("Scanning..."))
+        title_tpl = (
+            "Обработано IP: 0 из {n} (0.0%)" if self.language == "ru"
+            else "IPs processed: 0 of {n} (0.0%)"
         )
+        self.progress_title_var.set(title_tpl.format(n=core._fmt_int(host_count)))
         self.worker = threading.Thread(
             target=self._scan_thread, args=(s, host_count, total_probes), daemon=True
         )
@@ -817,7 +948,7 @@ class ScannerApp:
         if not self.running or self.stop_requested:
             return
         self.stop_requested = True
-        self.status_var.set("Stopping...")
+        self.status_var.set(self.tr("Stopping..."))
         self.stop_btn.configure(state="disabled")
         loop, task = self.loop, self.task
         if loop is not None and task is not None:
@@ -842,14 +973,11 @@ class ScannerApp:
         def on_open(ip: str, port: int, is_new_host: bool) -> None:
             if fmt == "ip-port":
                 main_sink.add(core.format_endpoint(ip, port))
-                main_sink.flush()
             else:
                 if is_new_host:
                     main_sink.add(ip)
-                    main_sink.flush()
                 if details_sink is not None:
                     details_sink.add(core.format_endpoint(ip, port))
-                    details_sink.flush()
             q.put(("open", ip, port, is_new_host))
 
         state = core.ScanState(total_probes=total_probes, total_hosts=host_count)
@@ -959,14 +1087,14 @@ class ScannerApp:
         self.var_skipped.set(fmt(snap["skipped"]))
         self.var_speed.set(f"{core.format_rate(snap['host_rate'])} IP/s")
         self.progress_var.set(min(100.0, snap["percent"]))
-        self.progress_title_var.set(
-            f"IPs processed: {fmt(snap['hosts_checked'])} of {fmt(snap['total_hosts'])} "
-            f"({snap['percent']:.1f}%)"
-        )
-        self.time_var.set(
-            f"Elapsed: {core.format_duration(snap['elapsed'])}   |   "
-            f"Remaining: ~{core.format_duration(snap['eta'])}"
-        )
+        self._last_snap = snap
+        self._set_progress_texts(snap)
+
+    def _toggle_language(self) -> None:
+        """Switch between English and Russian interface labels."""
+        self.language = "ru" if self.language == "en" else "en"
+        self._apply_language()
+        save_ui_settings(self.core, self._current_settings())
 
     def _toggle_theme(self) -> None:
         """Switch between the dark (black) and light (white) themes."""
@@ -989,22 +1117,18 @@ class ScannerApp:
         self._apply_snapshot(snap)
         if not interrupted and snap["total_hosts"]:
             self.progress_var.set(100.0)
-            self.progress_title_var.set(
-                f"IPs processed: {core._fmt_int(snap['hosts_checked'])} of "
-                f"{core._fmt_int(snap['total_hosts'])} (100.0%)"
-            )
-            self.time_var.set(
-                f"Elapsed: {core.format_duration(snap['elapsed'])}   |   Remaining: 00:00"
-            )
+            done = dict(snap, percent=100.0, eta=0.0)
+            self._last_snap = done
+            self._set_progress_texts(done)
         self._reorder_tree(ips)
         self.running = False
         self._set_running(False)
         if error:
-            self.status_var.set("Error")
+            self.status_var.set(self.tr("Error"))
         elif interrupted:
-            self.status_var.set("Stopped")
+            self.status_var.set(self.tr("Stopped"))
         else:
-            self.status_var.set("Done")
+            self.status_var.set(self.tr("Done"))
         fmt = core._fmt_int
         self._add_log(
             f"Summary: IPs processed {fmt(snap['hosts_checked'])} of {fmt(snap['total_hosts'])}; "
@@ -1047,13 +1171,14 @@ class ScannerApp:
             self.root.destroy()
             return
         if not messagebox.askyesno(
-            "Scan in progress", "A scan is in progress. Stop it and exit?"
+            self.tr("Scan in progress"),
+            "A scan is in progress. Stop it and exit?" if self.language == "en" else "Сканирование выполняется. Остановить его и выйти?",
         ):
             return
         self.closing = True
         if not self.stop_requested:
             self.stop_requested = True
-            self.status_var.set("Stopping...")
+            self.status_var.set(self.tr("Stopping..."))
             self.stop_btn.configure(state="disabled")
             loop, task = self.loop, self.task
             if loop is not None and task is not None:

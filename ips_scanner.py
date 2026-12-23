@@ -68,6 +68,9 @@ DEFAULT_VERIFY_TIMEOUT = 1.5  # seconds to confirm a service response
 #     with several probes: banner, HTTP, RTSP, RTMP, DVRIP (Dahua), X11.
 BANNER_PORTS = {21, 22, 23, 25, 110, 143, 587, 3306, 5900}
 TLS_PORTS = {443, 465, 636, 853, 990, 993, 995, 5061, 5986, 8443, 8883, 9443}
+_TLS_CONTEXT = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+_TLS_CONTEXT.check_hostname = False
+_TLS_CONTEXT.verify_mode = ssl.CERT_NONE
 HTTP_PORTS = {
     80, 81, 3000, 5000, 5985, 8000, 8008, 8080, 8081, 8088, 8888, 9000, 9090,
     9200, 2375,
@@ -484,9 +487,7 @@ async def _send_and_read(
 async def _verify_tls(writer: asyncio.StreamWriter, timeout: float) -> bool:
     """A real TLS handshake over an already open connection."""
     loop = asyncio.get_running_loop()
-    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    context.check_hostname = False
-    context.verify_mode = ssl.CERT_NONE
+    context = _TLS_CONTEXT
     protocol = getattr(writer, "_protocol", None)
     if protocol is None:
         return False
@@ -942,10 +943,11 @@ class AppendSink:
     def __init__(self, path: Path) -> None:
         self.path = path
         self._buffer: list[str] = []
+        self._last_flush = time.monotonic()
 
     def add(self, line: str) -> None:
         self._buffer.append(line)
-        if len(self._buffer) >= WRITE_EVERY:
+        if len(self._buffer) >= WRITE_EVERY or time.monotonic() - self._last_flush >= 0.5:
             self.flush()
 
     def flush(self) -> None:
@@ -954,6 +956,7 @@ class AppendSink:
         with self.path.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write("\n".join(self._buffer) + "\n")
         self._buffer.clear()
+        self._last_flush = time.monotonic()
 
 
 def _rewrite_results(
@@ -1277,14 +1280,11 @@ def main(argv: list[str] | None = None) -> int:
     def on_open(ip: str, port: int, is_new_host: bool) -> None:
         if output_format == "ip-port":
             output_sink.add(format_endpoint(ip, port))
-            output_sink.flush()
             return
         if is_new_host:
             output_sink.add(ip)
-            output_sink.flush()
         if details_sink is not None:
             details_sink.add(format_endpoint(ip, port))
-            details_sink.flush()
 
     interrupted = False
     elapsed = 0.0
