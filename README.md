@@ -13,7 +13,7 @@ Open the [Releases](https://github.com/247778754688/dvf-scanner/releases/latest)
 | File | What is inside |
 |---|---|
 | `ips_scanner.exe` | Standalone 64-bit Windows program (Python is not required) |
-| `dvf-scanner-v1.1.1.zip` | ZIP archive: the exe, Python source files, `ip_ranges.txt` and `README.md` |
+| `dvf-scanner-v1.2.0.zip` | ZIP archive: the exe, Python source files, `ip_ranges.txt` and `README.md` |
 
 Unpack the ZIP/RAR archive into any folder and double-click `ips_scanner.exe`.
 
@@ -44,7 +44,7 @@ You need [Git](https://git-scm.com/downloads) and, to run the `.py` files, Pytho
 
 ```powershell
 python -m pip install pyinstaller
-python -m PyInstaller --onefile --windowed --name ips_scanner --icon ips_scanner.ico --add-data "ips_scanner.ico;." --hidden-import ips_gui --clean ips_scanner.py
+python -m PyInstaller --onefile --windowed --name ips_scanner --icon ips_scanner.ico --add-data "ips_scanner.ico;." --hidden-import ips_gui --hidden-import scan_worker --clean ips_scanner.py
 Copy-Item dist\ips_scanner.exe .
 ```
 
@@ -59,6 +59,7 @@ The program runs on any platform where Python ≥3.11 and a graphical UI library
 | `ips_scanner.exe` | Ready-to-run Windows program (Python not required) |
 | `ips_scanner.py` | Scanner source code (Python 3.11+ standard library only) |
 | `ips_gui.py` | GUI source code (tkinter) |
+| `scan_worker.py` | Scan worker process started by the GUI (keeps the window responsive) |
 | `ips_scanner.ico` | Application icon (window and exe) |
 | `ip_ranges.txt` | **Your list of IP ranges** — edit it before running |
 | `open_ips.txt` | **Result:** open IPs (or `IP:port` if that format is selected). Cleared on every run |
@@ -102,6 +103,7 @@ Result files are cleared at the start of **every** scan and filled again from sc
 During a scan the window shows:
 
 - **a large progress line and progress bar** — how many IPs have already been processed out of the total number of addresses in the ranges (percentage is calculated by IP);
+- **Open / Closed chart** — two segmented bars that fill in live: by **IPs** (addresses with at least one open port vs. addresses where nothing is open) and by **Ports** (open, closed with RST, and no answer); each bar shows the share of the largest segment, with a legend and exact counts underneath;
 - **Total IPs in ranges** — the number of unique addresses after merging the ranges;
 - **Processed IPs** — how many addresses have had all required ports checked (an open IP is counted once at least one port is confirmed and its remaining ports are skipped);
 - **Open IPs** — addresses where at least one port is confirmed;
@@ -115,6 +117,8 @@ During a scan the window shows:
 - **Speed (IP/s)** — how many IPs are fully processed per second (the CLI shows `IP/s` and `probes/s`), **Elapsed**, **Remaining** (estimated from the current IP processing rate).
 
 At the bottom right there is an "Open IPs" table (address and its confirmed ports, updated live) and a message log. The "Stop" button interrupts the scan while keeping what has been found; starting a new scan clears the result files again. Settings are saved to `scanner_ui.json` next to the exe and restored on the next launch.
+
+The scan itself runs in a separate worker process (`scan_worker.py` in source mode, the same `ips_scanner.exe --scan-worker` in the built version) with below-normal priority: the window is not affected by the scan load and stays responsive even when other programs are busy. The worker keeps transferring found ports and progress to the window in small batches, and "Stop" or closing the window saves everything found so far.
 
 ## `ip_ranges.txt` formats
 
@@ -231,7 +235,7 @@ The `--input`, `--output` and `--details` paths must be different. Relative path
 
 ```powershell
 python -m pip install pyinstaller
-python -m PyInstaller --onefile --windowed --name ips_scanner --icon ips_scanner.ico --add-data "ips_scanner.ico;." --hidden-import ips_gui --clean ips_scanner.py
+python -m PyInstaller --onefile --windowed --name ips_scanner --icon ips_scanner.ico --add-data "ips_scanner.ico;." --hidden-import ips_gui --hidden-import scan_worker --clean ips_scanner.py
 Copy-Item dist\ips_scanner.exe . -Force
 ```
 

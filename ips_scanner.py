@@ -59,6 +59,11 @@ DEFAULT_RETRIES = 1        # timeout retries (0 = no retries)
 DEFAULT_VERIFY = "auto"    # auto = confirm by service response, connect = TCP only
 DEFAULT_VERIFY_TIMEOUT = 1.5  # seconds to confirm a service response
 
+# Internal flag of the scan worker process launched by the GUI (see scan_worker.py).
+WORKER_ARG = "--scan-worker"
+# Ephemeral ports stay below this limit on Windows (49152-65535 by default).
+WIN_EPHEMERAL_PORTS = 16384
+
 # How an open port is confirmed in --verify auto mode:
 #   * banner services send their greeting themselves (SSH, FTP, SMTP, MySQL...);
 #   * HTTP services respond to a HEAD request;
@@ -268,12 +273,32 @@ def iter_hosts(intervals: list[Interval]) -> Iterator[str]:
 
 
 def ip_sort_key(ip: str) -> tuple[int, int]:
-    address = ipaddress.ip_address(ip)
-    return address.version, int(address)
+    if ":" not in ip:
+        a, b, c, d = ip.split(".")
+        return 4, (int(a) << 24) | (int(b) << 16) | (int(c) << 8) | int(d)
+    return 6, int(ipaddress.IPv6Address(ip))
 
 
 def format_endpoint(ip: str, port: int) -> str:
     return f"[{ip}]:{port}" if ":" in ip else f"{ip}:{port}"
+
+
+def effective_connections(requested: int, configured: int | None = None) -> int:
+    """Simultaneous connections that can really be open on this machine.
+
+    Every connection needs its own local ephemeral port; asking for more sockets
+    than the OS provides only produces bind errors (10055/10048) and retries.
+    """
+    limit = configured
+    if limit is None:
+        limit = WIN_EPHEMERAL_PORTS if os.name == "nt" else 60000
+        setting = os.environ.get("IPS_SCANNER_MAX_CONNECTIONS")
+        if setting:
+            try:
+                limit = int(setting)
+            except ValueError:
+                pass
+    return max(1, min(requested, max(1, limit)))
 
 
 # --------------------------------------------------------- verification probes
@@ -458,7 +483,10 @@ async def _read_some(reader: asyncio.StreamReader, timeout: float) -> bytes | No
     if timeout <= 0:
         return None
     try:
-        return await asyncio.wait_for(reader.read(2048), timeout=timeout)
+        # asyncio.timeout is cheaper than wait_for: no extra task and
+        # cancellation on every timeout, which matters for thousands of probes.
+        async with asyncio.timeout(timeout):
+            return await reader.read(2048)
     except asyncio.CancelledError:
         raise
     except Exception:
@@ -475,7 +503,8 @@ async def _send_and_read(
     deadline = loop.time() + timeout
     try:
         writer.write(payload)
-        await asyncio.wait_for(writer.drain(), timeout=max(0.05, deadline - loop.time()))
+        async with asyncio.timeout(max(0.05, deadline - loop.time())):
+            await writer.drain()
     except asyncio.CancelledError:
         raise
     except Exception:
@@ -493,10 +522,10 @@ async def _verify_tls(writer: asyncio.StreamWriter, timeout: float) -> bool:
         return False
     upgraded = None
     try:
-        upgraded = await asyncio.wait_for(
-            loop.start_tls(writer.transport, protocol, context, server_hostname=None),
-            timeout=timeout,
-        )
+        async with asyncio.timeout(timeout):
+            upgraded = await loop.start_tls(
+                writer.transport, protocol, context, server_hostname=None
+            )
         return upgraded.get_extra_info("ssl_object") is not None
     except asyncio.CancelledError:
         raise
@@ -515,9 +544,8 @@ async def _verify_fresh(ip: str, port: int, payload: bytes, timeout: float) -> b
     loop = asyncio.get_running_loop()
     started = loop.time()
     try:
-        reader, writer = await asyncio.wait_for(
-            asyncio.open_connection(ip, port), timeout=min(timeout, 1.0)
-        )
+        async with asyncio.timeout(min(timeout, 1.0)):
+            reader, writer = await asyncio.open_connection(ip, port)
     except asyncio.CancelledError:
         raise
     except Exception:
@@ -628,9 +656,8 @@ async def _probe_once(
     """One attempt. Outcome: open, unverified, refused, timeout or error."""
     for attempt in range(7):
         try:
-            reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(ip, port), timeout=timeout
-            )
+            async with asyncio.timeout(timeout):
+                reader, writer = await asyncio.open_connection(ip, port)
         except ConnectionRefusedError:
             return "refused"
         except (asyncio.TimeoutError, TimeoutError):
@@ -639,6 +666,8 @@ async def _probe_once(
             raise
         except OSError as exc:
             if _is_local_resource_error(exc) and attempt < 6:
+                # The wait grows while the scheduler is busy, so a burst of
+                # failed attempts does not hammer the socket layer again.
                 await asyncio.sleep(min(0.04 * (2 ** attempt), 0.8))
                 continue
             return "error"
@@ -653,8 +682,16 @@ async def _probe_once(
                     raise
                 except Exception:
                     verified = False
+            # Closing needs no round-trip; abort() also releases buffer memory
+            # right away for unverified (possibly fake) connections.
             try:
-                writer.close()
+                transport = getattr(writer, "transport", None)
+                if verified and transport is not None:
+                    writer.close()
+                elif transport is not None:
+                    transport.abort()
+                else:
+                    writer.close()
             except Exception:
                 pass
             return "open" if verified else "unverified"
@@ -894,7 +931,7 @@ async def run_scan(
         tty = sys.stdout.isatty()
         reporter = asyncio.create_task(_progress_reporter(state, started, tty, stop))
     probe_iter = iter_probes(hosts, ports)
-    worker_count = max(1, min(concurrency, total_probes))
+    worker_count = max(1, min(concurrency, total_probes, effective_connections(concurrency)))
     workers = [
         asyncio.create_task(
             _worker(
@@ -1201,6 +1238,10 @@ def _parse_and_validate(
 def main(argv: list[str] | None = None) -> int:
     _configure_console()
     raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if len(raw_argv) == 2 and raw_argv[0] == WORKER_ARG:
+        from scan_worker import worker_main
+
+        return worker_main(sys.modules[__name__], raw_argv[1], standalone=True)
     if not raw_argv:
         return run_gui()
     args = build_parser().parse_args(raw_argv)
@@ -1249,7 +1290,7 @@ def main(argv: list[str] | None = None) -> int:
     output_sink = AppendSink(output_path)
     details_sink = AppendSink(output_details_path) if output_details_path is not None else None
 
-    workers = min(args.concurrency, probes_total)
+    workers = min(args.concurrency, probes_total, effective_connections(args.concurrency))
     per_probe = args.timeout * (args.retries + 1)
     if args.verify != "connect":
         per_probe += args.verify_timeout
