@@ -4,6 +4,14 @@ A fast asynchronous scanner: it takes a list of IP ranges, checks the addresses 
 
 Running without arguments opens a GUI window with progress by IP, counters for open/closed addresses and a choice of output format (`IP` only or `IP:port`).
 
+## Screenshots
+
+| Dark theme | Light theme |
+|---|---|
+| ![Dark theme](screenshots/dark.png) | ![Light theme](screenshots/light.png) |
+
+A finished scan of a demo range: the counters and the **Open / Closed** chart show how many IPs and ports are open and closed, the table lists the addresses with confirmed ports, and the log shows the summary.
+
 ## Installation
 
 ### Option 1 — Download a ready build (Releases)
